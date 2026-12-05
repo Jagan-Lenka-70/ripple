@@ -1,7 +1,7 @@
 # CLAUDE.md — Ripple (Code"IT"On 2026 · UC10 · Team 49)
 
 Working notes for anyone (human or agent) changing this repository. Read this before editing code.
-Status: **prototype** (not the final build). The core works end to end; polish (CI workflow, long docs, deck) is not done.
+Status: **prototype**. The engine, the PR workflow, the pre-commit hook, `ripple learn` and the evaluations work end to end. The deck and the demo video are the team's open items.
 Team version of this file in ASD-STE100 Simplified Technical English: `docs/TEAM_GUIDE_STE.md`.
 Remaining work and the 5-person split: `docs/TEAM_PLAN.md`. Frozen scope, red team: `docs/STRATEGY.md`. Decisions: `docs/DECISIONS.md`. Business case: `docs/BUSINESS_IMPACT.md`. Pitch + Q&A: `docs/PITCH_AND_QA.md`.
 
@@ -26,16 +26,26 @@ highs, scanners that produce noise without context, and decisions that are forgo
    finding on its own. CSV history is imported as *precedents*, which are shown and never applied.
 6. **Fix verifier**: the fix is applied to a temp copy. Ripple rescans, runs the repo's tests with coverage, and generates a
    regression test that must fail before the fix and pass after it. The verdict is VERIFIED, PARTIAL or FAILED. Verified fixes become *fix memory*.
+7. **Repository profile (`ripple learn`)**: writes a repository's own guards, wrappers and library sinks to `.ripple/org.yaml`.
+   An entry learned from a finding somebody else made (`--from` SARIF or CSV) takes effect only if Ripple then reports that
+   finding itself. A guard, or a label from the local model, is written as `proposed` and has no effect until a person
+   approves it by name. See `docs/LEARN.md`.
 
-Deterministic and offline. An LLM is **not** used (`LLM_PROVIDER=none`). That layer is designed (plan/02 §3.13) but not built.
+The core is deterministic and offline. A local model is optional and off by default (`LLM_PROVIDER=none`): `model_review.py`
+drafts reviewer reasoning and `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
+gate, and it has been tested with recorded replies only.
 
 ## 2. Repository layout
 ```
 code/src/ripple/            the package (PYTHONPATH=code/src)
   models.py                 Pydantic contracts used everywhere (Finding, ScanResult, GateResult…)
-  index.py                  RepoIndex: files, functions, call graph, FastAPI routes + auth level
-  packs/                    fastapi.yaml, python.yaml (sinks, guards), advisories.json (offline SCA snapshot)
-  scanners/                 python_rules, api_rules (missing auth vs siblings), iac_rules, sca, external (Bandit, SARIF)
+  index.py                  RepoIndex: files, functions, call graph, routes + auth level (FastAPI, Starlette, Flask, Django, OpenAPI operationId)
+  packs/                    fastapi.yaml, web.yaml (Flask/Django/request sources), python.yaml (sinks, cleaners), advisories.json (offline SCA snapshot)
+  scanners/                 python_rules, api_rules (missing auth vs siblings/docs, missing authorisation vs neighbours), iac_rules,
+                            sca (pip, Maven, Gradle, npm, system packages), external (Bandit, SARIF)
+  learn.py                  `ripple learn`: profile proposals, the ratchet from missed findings, approval, model labels
+  structure.py              "does this code refuse a request?" (401/403/permission error/redirect to login), shared by learn and api_rules
+  model_review.py           optional local-model reviewer notes (off by default)
   validate.py               reachability chains, taint stitching, lookup-guard mitigation
   scoring.py                CVSS 3.1, confidence, priority/SLA
   correlate.py              merge duplicate findings across tools
@@ -55,8 +65,9 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
 code/samples/atlas/         organisers' sample repo — NEVER EDIT
 code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
+code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 73 tests, offline (~65 s locally)
+code/test/                  pytest suite: 159 tests, offline (~25 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -75,8 +86,8 @@ docker build -t ripple . && docker run --rm --network=none -e HOME=/tmp ripple p
 docker run -p 8080:8080 --env-file .env.example ripple
 ```
 Exit codes: 0 = PASS/WARN, 1 = BLOCK (or failed verification / rejected approval), 2 = usage or runtime error.
-`RIPPLE_HOME` (default `.ripple`, `/tmp/ripple` in the image) holds scans, the baseline cache and memory. Delete
-`$RIPPLE_HOME/cache` after you change rules, or a diff scan will use a stale baseline.
+`RIPPLE_HOME` (default `.ripple`, `/tmp/ripple` in the image) holds scans, the baseline cache and memory. The
+cache key includes a digest of the rules and packs, so a rule change gives a fresh baseline.
 
 ## 4. Verified results (2026-12-05, see docs/EVALUATION.md)
 - Scenario A: 16/16 labelled conditions detected with the correct verdict; 3/3 false-positive traps (G2, G5, G12) explained as non-actionable. Full scan ≈ 1.2 s.
@@ -87,7 +98,13 @@ Exit codes: 0 = PASS/WARN, 1 = BLOCK (or failed verification / rejected approval
 - Fix verifier: 5/5 fixes VERIFIED (G1 SQLi, G3 logging, candidate-B SQLi, candidate-B auth, candidate-C exposed path traversal).
   Each one: finding gone on rescan, repo tests pass (~93% coverage), generated regression test fails before and passes after.
 - Unseen-repo test (`test_generality.py`): a new unauthenticated SQLi in a tiny FastAPI app gets BLOCK.
+- Second sample (`flask-ledger`): before `learn` 1 of 3 seeded weaknesses found; after one imported finding and one approval 3 of 3,
+  and the repeated mistake is blocked (`docs/LEARN.md`).
+- Public repositories never seen before (`docs/EXTERNAL_EVAL.md`): first run 20 of 84 findings true (24%); after general fixes
+  26 of 30 (87%); current code 46 of 50. Holdout scanned with the code frozen: 0 findings, 3 misses; after fixes 4 true, 3 false.
+  Every error has a regression test in `test_unseen_code.py`. Atlas results did not change.
 - **Caveat to state honestly:** we built the rules while studying Atlas, so the Atlas scores show fit, not accuracy on unseen code.
+  The public-repository numbers after the fixes are measured on the repositories that prompted the fixes.
 
 ## 5. Rules for changing this repo
 - Hackathon rules: the freeze is **6:00 AM, 6 Dec 2026**. Only `main` counts. Never edit `submission.yaml`, `docs/Use case/`,
@@ -102,7 +119,7 @@ Exit codes: 0 = PASS/WARN, 1 = BLOCK (or failed verification / rejected approval
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.
 - Vanilla JS UI served by FastAPI instead of React (no build step, smaller image).
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
-- Not built yet: LLM layer, GitHub Actions PR workflow (`ripple-pr.yml`), `scripts/e2e.sh`, README rewrite (the template README
-  is still there), BUSINESS_IMPACT/TECHNICAL docs, deck, demo video, deleting the placeholder READMEs in `code/test`/`artifacts`.
+- Not done yet: the deck and the demo video (link goes in `artifacts/demo/DEMO.md`), and the merge of `ripple-prototype` into `main`.
+- No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. Code in languages other than Python comes in through SARIF only.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.

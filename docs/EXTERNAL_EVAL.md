@@ -1,0 +1,153 @@
+# Ripple on code it had never seen
+
+The Atlas numbers in `docs/EVALUATION.md` show fit: we wrote the rules while we studied Atlas. This document
+reports what happened on five public repositories that Ripple had never been run on, including the first run,
+which was poor.
+
+## Method
+
+- Four public repositories, plus one **holdout** that was scanned once with the code frozen, before any change
+  made because of it.
+- Shallow clones, read only. Their code was never executed, and no dependency was installed.
+- Command: `ripple scan <repo> --no-bandit`, with no profile and no organisation pack. Only the built-in rules ran.
+- One person read every reported line and labelled it: **true** (the weakness is there), **false** (it is not),
+  or **debatable**.
+- What is labelled: actionable findings in Python code. Dependency, container and probe findings are counted
+  below but not labelled.
+
+| Repository | Commit | What it is | Python files |
+|---|---|---|---|
+| `we45/Vulnerable-Flask-App` | b6a4f97 | Flask teaching app | 3 |
+| `adeyosemanputra/pygoat` | 2aa4cc1 | Django teaching app with many small Flask labs | 116 |
+| `Checkmarx/capital` | 70c0bfd | FastAPI app with deliberate API weaknesses | 103 |
+| `pallets/flask`, `examples/tutorial` | 49943b5 | the Flask tutorial blog, used as a clean baseline | 12 routes |
+| `erev0s/VAmPI` (holdout) | f16052d | Flask app whose routes are bound in an OpenAPI file | 11 |
+
+## Result on the four repositories
+
+| Code version | Findings | True | Debatable | False | Share true |
+|---|---|---|---|---|---|
+| First run (`d847ac7`) | 84 | 20 | 1 | 63 | 24% |
+| After general fixes (`bff7b72`) | 30 | 26 | 1 | 3 | 87% |
+| Current (`24cdb89`) | 50 | 46 | 1 | 3 | 92% |
+
+Per repository, current version:
+
+| Repository | Findings | True | Debatable | False |
+|---|---|---|---|---|
+| Vulnerable-Flask-App | 7 | 7 | 0 | 0 |
+| PyGoat | 41 | 38 | 1 | 2 |
+| capital | 1 | 1 | 0 | 0 |
+| Flask tutorial | 1 | 0 | 0 | 1 |
+
+Read the numbers with these two facts:
+
+- The second and third rows are measured on the repositories that prompted the fixes. They show that the fixes
+  work, not how Ripple does on new code. The holdout below is the unbiased number.
+- 19 of the 20 findings added in the last row are one line, `app.run(host="0.0.0.0", debug=True)`, in 19 PyGoat
+  lab apps. If that line is counted once, the last row is 28 true of 32 (88%).
+
+Atlas results did not change during this work: the same 17 findings on a full scan, 16/16 labelled conditions,
+14/14 statuses and 7/7 gate verdicts.
+
+## What the first run got wrong, and the general fix
+
+No fix names a repository. Each one has a regression test in `code/test/test_unseen_code.py`.
+
+| First-run error | Count | Fix |
+|---|---|---|
+| "Missing authentication" on routes of an app where sign-in is checked inside the handler (`request.user.is_authenticated`) | 50 | an inline sign-in check is read as a guard |
+| "Missing authentication" because a document mentioned the path `/` | 2 | a path is matched against prose only as a whole token with two or more fixed segments |
+| "Missing authentication" where few sibling routes have a guard | 1 | siblings are a convention only when most of them are guarded |
+| SQL built by interpolation in database migration scripts | 6 | still reported, marked likely non-actionable with the reason (deploy-time script, no request input) |
+| `AUTH_PASSWORD_VALIDATORS` reported as a hard-coded secret | 2 | a dotted class path is not a secret value |
+| Path traversal on a file name already passed through `secure_filename` | 1 | path cleaners are a list in the language pack and the profile |
+| `jwt.decode(..., verify=False)` reported as a TLS problem | 1 (true, wrong label) | new rule: token signature check turned off (CWE-347) |
+
+Weaknesses the first run missed and the current version reports: template text built from request data
+(server-side template injection), secrets assigned as `app.config["KEY"] = "..."`, and two vulnerable packages
+on adjacent manifest lines that had been merged into one finding.
+
+## The three false findings that remain
+
+- PyGoat `error` view: an empty public page whose sibling routes are guarded.
+- PyGoat `_user_lab_lock`: a path built from a user name that the in-house `_sanitize_username` has cleaned.
+  One approved profile line removes it (`sanitizers: - function: _sanitize_username, cwe: CWE-22`).
+- Flask tutorial `index`: the public blog page, among routes that need a login.
+
+The debatable one is PyGoat `auth_home`.
+
+## Holdout: VAmPI
+
+Scanned once with the code frozen at `bff7b72`.
+
+| | Routes read | Code findings | True | False | Weaknesses a rule covers, missed |
+|---|---|---|---|---|---|
+| Frozen run | 0 of 14 | 0 | 0 | 0 | 3 |
+| After fixes (`24cdb89`) | 14 (6 with a guard) | 7 | 4 | 3 | 0 |
+
+The frozen run reported nothing and the gate passed. Three weaknesses that Ripple has rules for were in the code:
+
+| Missed | Why | General fix |
+|---|---|---|
+| SQL injection, `models/user_model.py:73` | the statement is built on one line and wrapped in `text()` on the next | the SQL rule follows a local name to the expression that built it, and reports a statement once |
+| Signing key `'random'`, `config.py:13` | the secret rule ignored values shorter than 8 characters | 4 characters is enough when the key name is a secret name in a config table |
+| `app.run(debug=True)`, `app.py:17` | call rules looked only inside functions | call rules also run on module-level code |
+| All 14 routes | routes are bound by `operationId` in `openapi_specs/openapi3.yml`, not by decorators | Ripple reads OpenAPI files: `operationId` to handler, `security` to guard |
+
+After the fixes, the four true findings are the SQL injection, the signing key, the debug server and the
+unauthenticated `/users/v1/_debug` route. The three false ones are public list routes (`GET /users/v1`,
+`GET /users/v1/{username}`, `GET /books/v1`) that the contract leaves open on purpose while most of their
+siblings need a token.
+
+VAmPI lists nine weaknesses in its own README. Ripple now finds three (SQL injection, data exposure through the
+debug route, weak signing key). It does not find the other six: unauthorised password change, broken object-level
+authorisation, mass assignment, user and password enumeration, regular-expression denial of service, and missing
+rate limits. The missing-authorisation rule needs three or more handlers on a resource of which most call the
+same access check; VAmPI has no such convention to compare against.
+
+## What Ripple does not find
+
+- No rule exists for cross-site scripting, XML external entities, CSRF, mass assignment, business-logic errors,
+  rate limits or regular-expression denial of service.
+- Missing authorisation is reported only where neighbouring handlers show a convention.
+- Vulnerable-Flask-App has a second template injection (`app.py:281`, template text built from an exception
+  message) that is not reported.
+- Vulnerable-Flask-App checks tokens inside each handler in its own way, so Ripple shows 0 of 12 routes with a
+  guard and reports no missing authentication there.
+- JavaScript is not analysed (56 files in capital). The coverage section of every report lists such files.
+- Recall was not measured: nobody listed every weakness in these repositories.
+
+## Coverage and time
+
+| Repository | Files analysed | Routes (with a guard) | Full scan | Dependency findings | Container and compose findings |
+|---|---|---|---|---|---|
+| Vulnerable-Flask-App | 17 of 18 | 12 (0) | 36 ms | 4 (1 actionable) | 2 |
+| PyGoat | 446 of 451 | 224 (40) | 595 ms | 3 (2 actionable) | 77 |
+| capital | 142 of 200 | 25 (17) | 190 ms | 1 | 9 |
+| Flask tutorial | 22 of 22 | 12 (5) | 28 ms | 0 | 0 |
+| VAmPI | 22 of 22 | 14 (6) | 56 ms | 0 | 4 |
+
+## `ripple learn --dry-run` on the same repositories
+
+- PyGoat: proposes `login_required` and its own `authentication_decorator` (its code redirects to the login page)
+  as guards.
+- capital: proposes `get_current_user_authorizer` and `check_article_modification_permissions`. It does not
+  propose `get_repository`, which sits on as many routes but never refuses a request.
+- Vulnerable-Flask-App: proposes nothing, and says it does not read Tornado routes.
+
+Nothing proposed has any effect until a person approves it by name (`docs/LEARN.md`).
+
+## Limits of this evaluation
+
+- One reviewer made the labels. A second reviewer may disagree on some.
+- Teaching apps are full of textbook weaknesses. Production code has fewer, and subtler ones.
+- Five repositories is a small sample, and four of them shaped the fixes.
+
+## Repeat it
+
+```bash
+git clone --depth 1 https://github.com/erev0s/VAmPI /tmp/eval/vampi
+PYTHONPATH=code/src python -m ripple scan /tmp/eval/vampi --no-bandit --format json -o vampi.json
+PYTHONPATH=code/src python -m ripple learn /tmp/eval/vampi --dry-run
+```

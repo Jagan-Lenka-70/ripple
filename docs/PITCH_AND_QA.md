@@ -29,7 +29,7 @@ If a number changes after a re-run, change it here too.
 
 ## 3. Likely judge questions (answers ≤ 3 sentences)
 
-1. **"Isn't 16/16 just overfitting to Atlas?"** Partly, and we say so first. Atlas-specific names live only in one YAML org pack, a test blocks a new SQL injection in an app the rules never saw, and we ran Ripple on external repos (see `docs/EXTERNAL_EVAL.md`). A pilot in observe mode is the honest next measurement.
+1. **"Isn't 16/16 just overfitting to Atlas?"** Partly, and we say so first. Atlas-specific names live only in one YAML org pack, so we ran Ripple on four public repositories it had never seen: the first run was 24% true, and after general fixes 87% with Atlas unchanged. A holdout scanned with the code frozen found nothing and missed three weaknesses; we publish that too (`docs/EXTERNAL_EVAL.md`), and a pilot in observe mode is the next measurement.
 2. **"We already have Checkmarx/Fortify/CodeQL. Why add this?"** Keep them. Ripple imports their SARIF and adds what they lack: which change caused what, context with reasons, verified fixes, a change-aware gate and exceptions that expire and suspend on drift.
 3. **"Why not just run a frontier model on every PR?"** Per-PR cost, non-reproducible verdicts, model-risk review, code leaving the network, and no audit trail of decisions. Our planner already builds the bounded, redacted context pack a model would need, so one can plug in later as a reviewer that can warn but never decide.
 4. **"How does it scale to 1,000 PRs a day?"** Work grows with the change, not the repo: context has a budget and the baseline is cached per main-branch commit. A PR scan takes about 1.5 s on Atlas; we have not measured a monorepo yet.

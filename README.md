@@ -54,6 +54,16 @@ For each finding Ripple then answers the questions an engineer would otherwise i
   commit. A guard, or a label from a local model, is written as proposed and has no effect until a person
   approves it by name. Walk-through: [`docs/LEARN.md`](docs/LEARN.md).
 
+What the built-in rules check:
+
+| Layer | Checks |
+|---|---|
+| Code (Python) | SQL, command, code and template injection; unsafe deserialisation; path traversal; request forgery to an unrestricted destination; sensitive data in logs; hard-coded credentials; weak hashes; TLS or token-signature verification turned off; debug mode |
+| API | a route with no authentication where its siblings or a requirement document have it (CWE-306); a handler that skips the access check its neighbours call (CWE-862); routes read from FastAPI, Starlette, Flask, Django and OpenAPI `operationId` files |
+| Dependencies | versions in pip, Maven, Gradle and npm manifests, and system packages in build files, against a bundled advisory snapshot (for example Log4Shell, CVE-2021-44228), with whether the vulnerable symbol is used |
+| Configuration and infrastructure | Terraform wildcard policies and open ingress; Dockerfile and compose (root user, ports on all interfaces, health check) |
+| Other scanners | Bandit and any SARIF 2.1.0 file, merged with Ripple's own findings |
+
 A policy gate (observe, warn, block) blocks only what the change introduced, modified or exposed at critical or
 high severity. Each result also carries a reviewer summary: what was checked, what could not be checked, and who
 needs to act.
@@ -88,7 +98,7 @@ Without Docker (Python 3.14):
 ```bash
 python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt
 export PYTHONPATH=code/src
-.venv/bin/python -m pytest -q -p no:cacheprovider                  # over 100 tests, offline
+.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 160 tests, offline
 APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
 ```
 
@@ -129,9 +139,13 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 | Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
 | Second sample (`code/samples/flask-ledger`, Flask, conventions in none of the built-in lists) | Before `learn`: 1 of 3 seeded weaknesses found and a repeated mistake passes the gate. After `learn` with one imported finding and one approval: 3 of 3 found and the repeated mistake is blocked. Steps and output: [`docs/LEARN.md`](docs/LEARN.md) |
 
-We wrote the rules while studying Atlas, so these scores show fit to that repository, not accuracy on unseen
-code. `code/test/test_generality.py`, `test_frameworks.py` and `test_learn.py` run the same engine on small FastAPI,
-Flask and Django applications; we wrote those too, so they show the mechanism, not a detection rate.
+| Public repositories Ripple had never seen (4 repositories, findings in Python code labelled by hand) | First run: 20 of 84 findings true (24%). After general fixes, none of which names a repository: 26 of 30 (87%). Atlas results unchanged |
+| Holdout repository, scanned once with the code frozen | 0 findings and 0 of 14 routes read; 3 weaknesses that Ripple has rules for were missed. After fixing the causes: 7 findings, 4 true and 3 false |
+
+We wrote the rules while studying Atlas, so the Atlas scores show fit to that repository, not accuracy on unseen
+code. The last two rows are the test on unseen code, with the first run and the misses reported as they were:
+[`docs/EXTERNAL_EVAL.md`](docs/EXTERNAL_EVAL.md). `code/test/test_unseen_code.py` holds a regression test for
+every error that run showed.
 
 ## Tech stack
 - **Frontend:** HTML, CSS and JavaScript served by the API; no framework and no build step.
@@ -169,10 +183,16 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   organisation's access controls.
 
 ## Known limitations
-- Data flow and the call graph are implemented for Python. Routes are read for FastAPI, Starlette, Flask and
-  Django; other frameworks are named in the `learn` report as not read. Infrastructure checks cover Terraform,
-  Dockerfile and compose. Files in other languages are counted as not analysed in every report, and their
-  findings come in through imported SARIF.
+- Data flow and the call graph are implemented for Python. Routes are read for FastAPI, Starlette, Flask, Django
+  and OpenAPI files that bind handlers by `operationId`; other frameworks are named in the `learn` report as not
+  read. Infrastructure checks cover Terraform, Dockerfile and compose. Files in other languages are counted as
+  not analysed in every report, and their findings come in through imported SARIF.
+- There is no rule for cross-site scripting, XML external entities, CSRF, mass assignment, rate limits or
+  business-logic errors. Missing authorisation is reported only where neighbouring handlers show a convention.
+- On public teaching applications about one finding in eight was false or debatable after our fixes, and recall
+  was not measured ([`docs/EXTERNAL_EVAL.md`](docs/EXTERNAL_EVAL.md)).
+- The advisory list is a bundled snapshot of 12 advisories, enough to show the mechanism. A deployment would
+  load a full feed.
 - `learn` teaches sinks from findings. It does not yet teach sources, sanitisers or new route styles.
 - Calls are resolved by name and import; dynamic dispatch and library internals are not followed. Each scan's
   coverage section states what was not analysed.
