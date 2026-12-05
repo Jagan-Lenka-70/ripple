@@ -116,6 +116,7 @@ class ScanRequest(BaseModel):
     scope: str = Field("adaptive", pattern="^(changed|adaptive|full)$")
     use_bandit: bool = True
     sarif: str | None = Field(None, description="name of a bundled SARIF export from an existing scanner, e.g. enterprise-sast-candidate-b.sarif")
+    release: bool = Field(False, description="release gate: check the whole build and block on any critical/high without an approved exception")
 
 
 # ------------------------------------------------------------------ repositories
@@ -221,7 +222,9 @@ def create_scan(req: ScanRequest) -> dict[str, Any]:
 
     repo = _repo(req.repo)
     opts = ScanOptions(org_pack=_org_pack(req.repo), memory_home=_home() / "memory", scope=req.scope, use_bandit=req.use_bandit,
-                       sarif=[_sarif_file(req.sarif)] if req.sarif else [])
+                       sarif=[_sarif_file(req.sarif)] if req.sarif else [], release=req.release)
+    if req.release and (req.patch or req.patch_text):
+        raise HTTPException(422, "the release gate checks a whole build, not a change")
     try:
         if req.patch_text:
             r = diff_scan(repo, patch_text=req.patch_text, opts=opts, patch_name="uploaded.patch")

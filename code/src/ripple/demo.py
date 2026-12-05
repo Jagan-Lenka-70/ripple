@@ -26,7 +26,8 @@ def seed_atlas_memory(home: Path, atlas: Path, org_pack: str | None, csv_path: P
     log: list[str] = []
     if csv_path and csv_path.is_file():
         accepted, rejected = store.import_csv(csv_path)
-        log.append(f"precedents imported from {csv_path.name}: {accepted} accepted, {len(rejected)} rejected")
+        if accepted or rejected:
+            log.append(f"precedents imported from {csv_path.name}: {accepted} accepted, {len(rejected)} rejected")
         log.extend(f"  rejected: {r}" for r in rejected)
     scan = full_scan(atlas, ScanOptions(org_pack=org_pack, use_bandit=False))
     fs = scan.findings

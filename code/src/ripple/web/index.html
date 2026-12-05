@@ -3,143 +3,144 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ripple — change-aware security review</title>
-<link rel="stylesheet" href="/static/style.css">
+<title>Ripple: change-aware security review</title>
+<link rel="stylesheet" href="/static/style.css?v=27">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true">◎</span> Ripple <small>security review of a repository or a change</small></div>
-  <nav role="tablist">
-    <button role="tab" data-view="review" class="active">Analyse</button>
+  <div class="brand"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><circle cx="12" cy="12" r="10.2" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".35"/></svg><span class="wordmark">Ripple</span></div>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" data-view="review" class="active">Review</button>
     <button role="tab" data-view="memory">Decision memory <span id="queue-badge" class="badge hidden"></span></button>
     <button role="tab" data-view="trends">Trends</button>
-    <button role="tab" data-view="audit">Audit &amp; coverage</button>
+    <button role="tab" data-view="audit">Audit</button>
   </nav>
 </header>
 
-<main>
-  <!-- ================= Review ================= -->
-  <section id="view-review" class="view">
-    <div class="card">
-      <div class="toolbar">
-        <label>Repository <select id="repo"></select></label>
-        <button id="upload-btn" type="button">Upload a repository (.zip)</button><input type="file" id="upload-file" accept=".zip" class="hidden">
-        <button id="remove-repo" type="button" class="small hidden">Remove this upload</button>
-        <label>What to analyse
-          <select id="mode"><option value="full">Scenario A: the whole repository</option><option value="diff">Scenario B: a change (diff)</option></select>
-        </label>
-        <label>Context scope
-          <select id="scope"><option value="adaptive" selected>adaptive</option><option value="changed">changed files only</option><option value="full">full repository</option></select>
-        </label>
-        <label id="sarif-label" title="Findings exported by a scanner you already run (SARIF 2.1.0). Ripple merges them with its own.">Existing scanner results
-          <select id="sarif"><option value="">— none —</option></select>
-        </label>
-        <button id="run" class="primary">Analyse</button>
-        <span id="run-status" class="muted" role="status"></span>
+<!-- ================= Review ================= -->
+<section id="view-review" class="view layout">
+  <aside class="side" aria-label="What to review">
+    <div class="side-block">
+      
+      <label>Repository
+        <select id="repo"></select>
+      </label>
+      <div class="inline-actions">
+        <button id="upload-btn" type="button" class="link">Upload a .zip</button><input type="file" id="upload-file" accept=".zip" class="hidden">
+        <button id="remove-repo" type="button" class="link danger hidden">Remove this upload</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="What to analyse">
+        <select id="mode" class="hidden"><option value="full">Repository</option><option value="diff">Change</option><option value="release">Release</option></select>
+        <button type="button" role="radio" data-mode="full" class="on" aria-checked="true" title="Review the whole repository">Repository</button>
+        <button type="button" role="radio" data-mode="diff" aria-checked="false" title="Review a change: what it caused, exposed or resolved">Change</button>
+        <button type="button" role="radio" data-mode="release" aria-checked="false" title="Release gate: the whole build, old findings included">Release</button>
       </div>
       <div id="change-box" class="hidden">
-        <div class="toolbar" style="margin-top:12px">
-          <button id="diff-btn" type="button">Choose a .diff or .patch file</button><input type="file" id="diff-file" accept=".diff,.patch,.txt" class="hidden">
-          <label id="sample-patch-label">Sample change for this repository <select id="patch"><option value="">— none —</option></select></label>
-        </div>
-        <textarea id="patch-text" rows="7" placeholder="Paste the output of git diff here, or choose a file"></textarea>
+        <label id="sample-patch-label">Sample change
+          <select id="patch"><option value="">None</option></select>
+        </label>
+        <div class="inline-actions"><button id="diff-btn" type="button" class="link">Or choose a .diff file</button><input type="file" id="diff-file" accept=".diff,.patch,.txt" class="hidden"></div>
+        <textarea id="patch-text" rows="5" placeholder="…or paste the output of git diff"></textarea>
       </div>
+      <details class="more">
+        <summary>Options</summary>
+        <label>Context for a change
+          <select id="scope"><option value="adaptive" selected>Adaptive (planned)</option><option value="changed">Changed files only</option><option value="full">Whole repository</option></select>
+        </label>
+        <label id="sarif-label" title="Findings exported by a scanner you already run (SARIF 2.1.0). Ripple merges them with its own.">Existing scanner results
+          <select id="sarif"><option value="">None</option></select>
+        </label>
+      </details>
+      <button id="run" class="primary block">Analyse</button>
+      <div id="run-status" class="status-line" role="status"></div>
     </div>
+    <nav id="pipe" class="steps" aria-label="Pipeline">
+      <div class="side-title">Pipeline</div>
+      <a class="step" href="#s-index"><span class="n">1</span><span><b>Index</b><small></small></span></a>
+      <a class="step" href="#s-scope"><span class="n">2</span><span><b>Scope</b><small></small></span></a>
+      <a class="step" href="#s-detect"><span class="n">3</span><span><b>Detect</b><small></small></span></a>
+      <a class="step" href="#s-judge"><span class="n">4</span><span><b>Judge</b><small></small></span></a>
+      <a class="step" href="#s-model"><span class="n sub"></span><span><b>Model and manual check</b><small></small></span></a>
+      <a class="step" href="#s-act"><span class="n">5</span><span><b>Act</b><small></small></span></a>
+    </nav>
+  </aside>
 
-    <div id="empty" class="card empty">
-      <h2>Analyse a repository or a change</h2>
-      <p>Choose a repository, or upload your own as a zip archive. Analyse all of it (scenario A), or give it a change as a diff (scenario B).
-        To record a decision on a finding (scenario C), open the finding. When a later change brings the same pattern back, Ripple shows
-        the earlier decision on the new finding and asks an engineer to confirm it. The result follows the pipeline below.</p>
-      <div class="pipe">
-        <div class="stage"><b>1 Index</b><div class="small">files, routes, call graph</div></div>
-        <div class="stage"><b>2 Scope</b><div class="small">the context a change needs</div></div>
-        <div class="stage"><b>3 Detect</b><div class="small">Ripple rules, Bandit, imported results</div></div>
-        <div class="stage"><b>4 Judge</b><div class="small">status, CVSS, confidence, gate</div></div>
-        <div class="stage"><b>Model</b><div class="small">only on a disagreement or no answer</div></div>
-        <div class="stage"><b>Manual check</b><div class="small">only where the CVSS score needs it</div></div>
-        <div class="stage"><b>5 Act</b><div class="small">verified fix, decision, report</div></div>
-      </div>
+  <main class="content">
+    <div id="empty" class="empty">
+      <h1>What did this change break, and is the fix proven?</h1>
+      <p class="lede">Ripple separates what a change caused from old debt, and proves each fix.</p>
+      <button id="try-b" type="button" class="primary">Run the official change (candidate B)</button>
     </div>
 
     <div id="result" class="hidden">
-      <div id="gate" class="card gate"></div>
-      <div id="pipe" class="pipe"></div>
+      <section id="gate" class="verdict-head"></section>
+      <section id="summary-top" class="who"></section>
 
-      <div class="card" id="s-index"><h3>1 · Index <span class="muted small">what Ripple read</span></h3><div id="coverage" class="small"></div></div>
-
-      <div class="card" id="s-scope"><h3>2 · Scope <span class="muted" id="ctx-stats"></span></h3><div id="context"></div></div>
-
-      <div class="card" id="s-detect"><h3>3 · Detect <span class="muted small">who reported what</span></h3><div id="detect"></div></div>
-
-      <div class="card" id="s-judge">
-        <div class="row-between"><h3>4 · Judge <span class="muted small">status, severity and confidence of each finding</span></h3><div id="status-filter" class="chips"></div></div>
+      <section class="block" id="s-judge">
+        <div class="block-head"><h2>Findings</h2><div id="status-filter" class="filters" role="group" aria-label="Filter by change status"></div></div>
         <div id="surface"></div>
         <div id="findings"></div>
-      </div>
+      </section>
 
-      <div class="card" id="s-model">
-        <div class="row-between"><h3>Model and manual check <span class="muted small">only for findings the detectors could not settle</span></h3>
-          <button class="small" id="model-review">Ask the model again</button></div>
-        <div id="triage"></div>
-      </div>
+      <details class="block fold hidden" id="compare-card"><summary><h2>Compared with a plain scanner diff</h2></summary>
+        <div class="fold-body"><button class="small" id="compare-run">Run the comparison</button><div id="compare"></div></div></details>
 
-      <div class="card" id="s-act"><h3>5 · Act</h3>
-        <p class="muted small">Open a finding above to propose a fix and verify it, or to record a decision.</p>
-        <div class="grid2">
-          <div><h4>Earlier decisions re-checked against this code</h4><div id="drift"></div></div>
-          <div><h4>Reports</h4><div class="btns" id="exports"></div><div id="summary"></div></div>
+      <section class="block" id="s-act">
+        <div class="block-head"><h2>Decisions and reports</h2></div>
+        <div class="cols">
+          <div><h3>Earlier decisions re-checked</h3><div id="drift"></div></div>
+          <div><h3>Export</h3><div class="btns" id="exports"></div></div>
         </div>
-      </div>
+      </section>
 
-      <div class="card hidden" id="compare-card">
-        <div class="row-between"><h3>Would a simpler approach get this change right?</h3>
-          <button class="small" id="compare-run">Compare with simpler approaches</button></div>
-        <p class="muted small">Same change, reviewed three ways: Ripple with planned context, the same engine reading only the changed files,
-          and a plain scanner run on the whole repository before and after.</p>
-        <div id="compare"></div>
-      </div>
+      <details class="block fold" id="s-model"><summary><h2>Model and manual check</h2><span class="hint" id="model-hint"></span></summary>
+        <div class="fold-body"><div id="triage"></div></div></details>
+      <details class="block fold" id="s-scope"><summary><h2>Context read</h2><span class="hint" id="ctx-stats"></span></summary><div class="fold-body" id="context"></div></details>
+      <details class="block fold" id="s-detect"><summary><h2>Detectors</h2></summary><div class="fold-body" id="detect"></div></details>
+      <details class="block fold" id="s-index"><summary><h2>Coverage</h2></summary><div class="fold-body"><div id="coverage"></div><div id="summary"></div></div></details>
     </div>
-  </section>
+  </main>
+</section>
 
-  <!-- ================= Memory ================= -->
-  <section id="view-memory" class="view hidden">
-    <div class="card row-between">
-      <div><h2>Decision memory <span class="muted small">scenario C</span></h2><p class="muted">Every disposition is a record with an owner, an approver, an expiry and machine-checked assumptions.
-        A decision never suppresses a finding on its own: when the code it relied on changes, it is suspended and returns to this queue.
-        Confirming an earlier decision on a later finding writes a new record linked to the first. Both are kept.</p></div>
-      <button id="seed" class="small" title="Decisions D1 to D5 and the historical findings that come with the Atlas sample">Load the sample decisions for Atlas</button>
-    </div>
-    <div class="card"><h3>Review queue</h3><div id="queue"></div></div>
-    <div class="card"><h3>All decisions and precedents</h3><div id="decisions"></div></div>
-  </section>
+<!-- ================= Memory ================= -->
+<section id="view-memory" class="view page hidden">
+  <div class="page-head">
+    <div><h1>Decision memory</h1>
+      <ol class="flow"><li>Recorded with a reason</li><li>A second person approves</li><li>Re-checked on every scan</li><li class="alert">Code changed, so it is suspended</li><li>Back in the review queue</li></ol></div>
+    <button id="seed" class="small" title="Decisions D1 to D5 and the historical findings that come with the Atlas sample">Load sample decisions</button>
+  </div>
+  <div id="mem-stats" class="stats"></div>
+  <section class="block"><div class="block-head"><h2>Review queue</h2></div><div id="queue"></div></section>
+  <section class="block"><div class="block-head"><h2>All decisions</h2></div><div id="decisions"></div></section>
+</section>
 
-  <!-- ================= Trends ================= -->
-  <section id="view-trends" class="view hidden">
-    <div class="card row-between">
-      <div><h2>Trends</h2><p class="muted">Built from the scans this instance has saved. Run more scans and the numbers move.</p></div>
-      <label>Repository <select id="trend-repo"><option value="">all</option></select></label>
-    </div>
-    <div id="trend-tiles" class="tiles"></div>
-    <div class="card"><h3>Open critical and high findings in each full scan</h3><div id="trend-open"></div></div>
-    <div class="card"><h3>Changes checked <span class="muted small">what each change caused and what the gate said</span></h3><div id="trend-changes"></div></div>
-    <div class="card"><h3>Most frequent finding types <span class="muted small">latest full scan of each repository</span></h3><div id="trend-types"></div></div>
-  </section>
+<!-- ================= Trends ================= -->
+<section id="view-trends" class="view page hidden">
+  <div class="page-head">
+    <div><h1>Trends</h1></div>
+    <label class="compact">Repository <select id="trend-repo"><option value="">all</option></select></label>
+  </div>
+  <div id="trend-tiles" class="stats"></div>
+  <section class="block"><div class="block-head"><h2>Open critical and high, per full scan</h2></div><div id="trend-open"></div></section>
+  <section class="block"><div class="block-head"><h2>Changes checked</h2></div><div id="trend-changes"></div></section>
+  <section class="block"><div class="block-head"><h2>Most frequent types</h2></div><div id="trend-types"></div></section>
+</section>
 
-  <!-- ================= Audit ================= -->
-  <section id="view-audit" class="view hidden">
-    <div class="card"><h2>Audit trail</h2><div id="chains"></div></div>
-    <div class="card"><h3>Recent scans</h3><div id="scans"></div></div>
-    <div class="card"><h3>Events</h3><div id="events"></div></div>
-  </section>
-</main>
+<!-- ================= Audit ================= -->
+<section id="view-audit" class="view page hidden">
+  <div class="page-head"><div><h1>Audit trail</h1>
+      <ol class="flow"><li>Every scan and decision is logged</li><li>Appended, never edited</li><li>Each line hashes the one before</li><li class="alert">Any edit breaks the chain</li></ol></div></div>
+  <div id="chains" class="stats"></div>
+  <section class="block"><div class="block-head"><h2>Recent scans</h2></div><div id="scans"></div></section>
+  <section class="block"><div class="block-head"><h2>Events</h2></div><div id="events"></div></section>
+</section>
 
 <div id="drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
   <div class="drawer-inner">
-    <button class="close" id="drawer-close" aria-label="Close">×</button>
+    <button class="close" id="drawer-close" aria-label="Close">Close</button>
     <div id="drawer-body"></div>
   </div>
 </div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=27"></script>
 </body>
 </html>
