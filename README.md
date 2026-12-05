@@ -48,6 +48,11 @@ For each finding Ripple then answers the questions an engineer would otherwise i
 - **Have we decided this before?** Decision memory stores the reasoning and the assumption a decision rests on.
   The assumption is re-checked on every scan; if a change breaks it, the decision is suspended (drift). Waiving a
   critical or high finding needs a second approver. Records are hash-chained. Nothing is suppressed automatically.
+- **Does it know this repository's own names?** `ripple learn` writes the repository's guards, wrappers and
+  library sinks to a profile that every scan loads. A finding another tool or a review made later becomes a
+  profile entry only if Ripple then reports that finding itself, so the same mistake is stopped before the next
+  commit. A guard, or a label from a local model, is written as proposed and has no effect until a person
+  approves it by name. Walk-through: [`docs/LEARN.md`](docs/LEARN.md).
 
 A policy gate (observe, warn, block) blocks only what the change introduced, modified or exposed at critical or
 high severity. Each result also carries a reviewer summary: what was checked, what could not be checked, and who
@@ -95,6 +100,8 @@ python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/ca
 python -m ripple scan . --staged                                   # the staged change, before it is committed
 python -m ripple scan . --base origin/main --head HEAD             # a branch, in CI
 python -m ripple fix F-xxxx --scan S-xxxx --verify                 # patch plus proof
+python -m ripple learn . --from findings.sarif                     # write the repository profile; learn from a missed finding
+python -m ripple learn . --approve staff_only --by "A. Reviewer"   # a person approves a proposed entry by name
 python -m ripple eval -o docs/EVALUATION.md --verify-fixes         # the evaluation
 scripts/e2e.sh                                                     # the whole flow, locally
 ```
@@ -120,9 +127,11 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 | B. Diff, 7 patches, 14 expected statuses | Adaptive context 14/14; changed files only 13/14; naive full scan plus diff 11/14. Gate correct on 7 of 7 |
 | C. Decision memory | Drift suspends two decisions when a change breaks their assumption; a harmless edit leaves the decision in force |
 | Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
+| Second sample (`code/samples/flask-ledger`, Flask, conventions in none of the built-in lists) | Before `learn`: 1 of 3 seeded weaknesses found and a repeated mistake passes the gate. After `learn` with one imported finding and one approval: 3 of 3 found and the repeated mistake is blocked. Steps and output: [`docs/LEARN.md`](docs/LEARN.md) |
 
 We wrote the rules while studying Atlas, so these scores show fit to that repository, not accuracy on unseen
-code. `code/test/test_generality.py` runs the same engine on a small application the rules never saw.
+code. `code/test/test_generality.py`, `test_frameworks.py` and `test_learn.py` run the same engine on small FastAPI,
+Flask and Django applications; we wrote those too, so they show the mechanism, not a detection rate.
 
 ## Tech stack
 - **Frontend:** HTML, CSS and JavaScript served by the API; no framework and no build step.
@@ -160,12 +169,16 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   organisation's access controls.
 
 ## Known limitations
-- Data flow and the call graph are implemented for Python, with FastAPI conventions. Infrastructure
-  checks cover Terraform, Dockerfile and compose. Other languages come in through imported SARIF.
+- Data flow and the call graph are implemented for Python. Routes are read for FastAPI, Starlette, Flask and
+  Django; other frameworks are named in the `learn` report as not read. Infrastructure checks cover Terraform,
+  Dockerfile and compose. Files in other languages are counted as not analysed in every report, and their
+  findings come in through imported SARIF.
+- `learn` teaches sinks from findings. It does not yet teach sources, sanitisers or new route styles.
 - Calls are resolved by name and import; dynamic dispatch and library internals are not followed. Each scan's
   coverage section states what was not analysed.
 - A PASS means none of the implemented checks fired on the selected scope. It is not proof that code is secure.
-- The optional model has been tested with simulated replies only.
+- The optional local model (finding review, and sink labels in `learn`) has been tested with recorded replies
+  only, not with a live model.
 - Decisions, trade-offs and the questions we asked the problem owners: [`docs/DECISIONS.md`](docs/DECISIONS.md).
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 
@@ -173,6 +186,6 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 Team T49. Members are in [`submission.yaml`](submission.yaml).
 - [saksham-seth](https://github.com/saksham-seth): integrator; engine, decision memory, fix verifier, evaluation
 - [SM-247](https://github.com/SM-247): pipeline; pull-request workflow and the red-to-green demo
-- [divyanshkhurana06](https://github.com/divyanshkhurana06): reviewer summary, CVSS 3.1 breakdown, staged pre-commit check, optional model review, documentation
+- [divyanshkhurana06](https://github.com/divyanshkhurana06): reviewer summary, CVSS 3.1 breakdown, staged pre-commit check, repository profile (`learn`), Flask and Django reading, optional model review, documentation
 - [Tummala-Dinesh](https://github.com/Tummala-Dinesh): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)
 - [Jagan-Lenka-70](https://github.com/Jagan-Lenka-70): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)

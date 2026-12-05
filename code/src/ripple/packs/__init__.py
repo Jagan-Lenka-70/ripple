@@ -49,7 +49,7 @@ class Packs:
     @property
     def proposed(self) -> list[str]:
         """Profile entries that are written down but not in effect yet (shown in coverage)."""
-        out = [f"guard {g.get('decorator') or g.get('dependency') or g.get('dependency_factory')}"
+        out = [f"guard {g.get('decorator') or g.get('dependency') or g.get('dependency_factory') or g.get('class')}"
                for g in self.org.get("auth_guards", []) if not _in_effect(g)]
         for family, entries in (self.org.get("sinks") or {}).items():
             out += [f"{family} sink {e.get('function')}" for e in entries if isinstance(e, dict) and not _in_effect(e)]
@@ -66,7 +66,7 @@ class Packs:
         short = dependency_name.split(".")[-1]
         if self.explicit_auth:
             for idx, guard in enumerate(self.guards):
-                name = guard.get("dependency") or guard.get("dependency_factory") or guard.get("decorator")
+                name = guard.get("dependency") or guard.get("dependency_factory") or guard.get("decorator") or guard.get("class")
                 if name and name.split(".")[-1] == short:
                     return guard.get("level", "authenticated"), f"{self.org_path}: auth_guards[{idx}] = {name}"
             return None

@@ -210,6 +210,15 @@ def cmd_memory(a: argparse.Namespace) -> int:
     raise SystemExit(f"unknown memory command {a.mem_cmd}")
 
 
+def cmd_learn(a: argparse.Namespace) -> int:
+    from .learn import learn, render_learn
+
+    report = learn(Path(a.repo), org_pack=a.org_pack, output=Path(a.output) if a.output else None, sources=[Path(p) for p in a.sources or []],
+                   approvals=a.approve or None, by=a.by or "", use_model=a.model, dry_run=a.dry_run)
+    _emit(json.dumps(report.to_dict(), indent=2) if a.format == "json" else render_learn(report), a.report)
+    return 0
+
+
 def cmd_eval(a: argparse.Namespace) -> int:
     from .evaluate import main as eval_main
 
@@ -298,6 +307,20 @@ def build_parser() -> argparse.ArgumentParser:
     x = ms.add_parser("seed-demo", help="seed the Atlas demo decisions D1-D5")
     x.add_argument("repo")
     m.set_defaults(func=cmd_memory)
+
+    l = sub.add_parser("learn", help="write this repository's routes, guards and sinks to a profile the scans use")  # noqa: E741
+    l.add_argument("repo")
+    l.add_argument("--org-pack", help="profile to read and extend (default: <repo>/.ripple/org.yaml)")
+    l.add_argument("-o", "--output", help="where to write the profile (default: the profile that was read)")
+    l.add_argument("--from", dest="sources", action="append", metavar="FILE",
+                   help="findings from another tool or review (SARIF, or CSV file,line,cwe); a missed one becomes a sink entry if Ripple then reproduces it")
+    l.add_argument("--approve", nargs="+", metavar="NAME", help="approve proposed entries by name (or: all); needs --by")
+    l.add_argument("--by", help="who approves")
+    l.add_argument("--model", action="store_true", help="also ask the local model (LLM_BASE_URL) to label calls Ripple cannot follow; labels stay proposed")
+    l.add_argument("--dry-run", action="store_true", help="print the report, write nothing")
+    l.add_argument("--format", choices=["md", "json"], default="md")
+    l.add_argument("--report", help="write the report to this file instead of the terminal")
+    l.set_defaults(func=cmd_learn)
 
     e = sub.add_parser("eval", help="run the ground-truth evaluation on the Atlas sample")
     e.add_argument("--atlas", default="code/samples/atlas")

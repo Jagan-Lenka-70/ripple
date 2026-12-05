@@ -1,0 +1,24 @@
+--- a/ledger/app.py
++++ b/ledger/app.py
+@@ -49,4 +49,11 @@
+     return jsonify(rows)
+ 
+ 
++@bp.route("/reports/holder", methods=["GET"])
++@staff_only
++@audited
++def holder_report():
++    return jsonify(reports.holder_history(request.args["holder"]))
++
++
+ app.register_blueprint(bp)
+--- a/ledger/reports.py
++++ b/ledger/reports.py
+@@ -9,3 +9,7 @@
+ 
+ def daily_volume(day):
+     return warehouse.pull("SELECT count(*) FROM postings WHERE day = :day", {"day": day})
++
++
++def holder_history(holder):
++    return warehouse.pull("SELECT day, amount FROM postings WHERE holder = '%s'" % holder)

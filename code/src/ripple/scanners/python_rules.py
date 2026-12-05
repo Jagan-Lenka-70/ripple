@@ -155,29 +155,40 @@ def derived_sinks(index: RepoIndex, family: str) -> dict[str, DerivedSink]:
             params = [p.name for p in fn.params if p.name not in {"self", "cls"}]
             if not params:
                 continue
-            built_here = {n.targets[0].id for n in _walk_own(fn.node)
-                          if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and _string_build(n.value)[0]}
-            deps: dict[str, set[str]] | None = None
+            # "Unchanged" is strict: the parameter itself, or a local that is only ever a copy of it. A function that
+            # builds the statement from its parameter is a finding in that function, not a sink for its callers.
+            alias = {p: p for p in params}
+            changed: set[str] = set()
+            for node in _walk_own(fn.node):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else []
+                for name in [n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)]:
+                    value = _unwrap(node.value) if isinstance(node, ast.Assign) else None
+                    if isinstance(value, ast.Name) and value.id in params and name not in params:
+                        alias[name] = value.id
+                    else:
+                        changed.add(name)
             for call in (n for n in _walk_own(fn.node) if isinstance(n, ast.Call)):
                 short = (_call_name(call.func) or "").split(".")[-1]
                 if short not in known or len(call.args) <= known[short]:
                     continue
-                arg = call.args[known[short]]
-                if isinstance(arg, ast.Call) and len(arg.args) == 1:  # text(sql)
-                    arg = arg.args[0]
-                if not isinstance(arg, ast.Name) or arg.id in built_here:
-                    continue
-                deps = deps or _param_deps(fn)
-                origin = sorted(deps.get(arg.id, set()) & set(params))
-                if len(origin) == 1:
-                    out[fn.name] = DerivedSink(fn.name, fn.qualname, params.index(origin[0]), origin[0], fn.file, call.lineno, short)
-                    known[fn.name] = params.index(origin[0])
+                arg = _unwrap(call.args[known[short]])
+                if isinstance(arg, ast.Name) and arg.id in alias and arg.id not in changed:
+                    origin = alias[arg.id]
+                    out[fn.name] = DerivedSink(fn.name, fn.qualname, params.index(origin), origin, fn.file, call.lineno, short)
+                    known[fn.name] = params.index(origin)
                     added = True
                     break
         if not added:
             break
     cache[family] = out
     return out
+
+
+def _unwrap(expr: ast.expr | None) -> ast.expr | None:
+    """text(sql) and str(sql) hand their one argument on as it is."""
+    while isinstance(expr, ast.Call) and len(expr.args) == 1 and not expr.keywords and (_call_name(expr.func) or "").split(".")[-1] in {"text", "str"}:
+        expr = expr.args[0]
+    return expr
 
 
 def _sink(index: RepoIndex, family: str, call: ast.Call) -> tuple[int, str, EvidenceItem | None] | None:
@@ -394,12 +405,13 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
         if not isinstance(node, ast.Call):
             continue
         target = None
-        callee = (_call_name(node.func) or "").split(".")[-1]
+        full = _call_name(node.func) or ""
+        callee = full.split(".")[-1]
         if isinstance(node.func, ast.Attribute) and node.func.attr in PATH_READS and isinstance(node.func.value, ast.Name):
             target = node.func.value.id
         elif (_call_name(node.func) or "") in {"open", "send_file", "FileResponse"} and node.args and isinstance(node.args[0], ast.Name):
             target = node.args[0].id
-        elif callee in file_calls and node.args and _is_path_build(node.args[0]):
+        elif (callee in file_calls or any(full == n or full.endswith("." + n) for n in file_calls if "." in n)) and node.args and _is_path_build(node.args[0]):
             # the path is built in place: open(ROOT + name), send_file("/srv/files/" + request.args["name"])
             tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
             if tainted:
