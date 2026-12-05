@@ -119,8 +119,8 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.
 - Vanilla JS UI served by FastAPI instead of React (no build step, smaller image).
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
-- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`), the presenter names and the other team members' AI usage
-  in the deck, a live run of the local model, and the merge of `ripple-prototype` into `main`.
+- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`), a live run of the local model, and the merge of
+  `ripple-prototype` into `main`.
 - No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. Code in languages other than Python comes in through SARIF only.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.
