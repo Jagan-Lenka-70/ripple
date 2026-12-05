@@ -13,6 +13,7 @@ import re
 from ..findings import make_finding
 from ..index import RepoIndex, Route
 from ..models import EvidenceItem, Finding
+from ..structure import refusal
 
 
 def scan_routes(index: RepoIndex, files: set[str] | None = None) -> list[Finding]:
@@ -51,6 +52,102 @@ def scan_routes(index: RepoIndex, files: set[str] | None = None) -> list[Finding
             snippet=index.source(route.file, route.line, fn.start), message=f"{route.key} is reachable without authentication while its siblings require it",
             evidence=ev, sink_api=f"route:{route.key}", discriminator=route.key,
         ))
+    return out
+
+
+# ---------------------------------------------------------------- missing authorisation (CWE-862)
+def _access_checks(index: RepoIndex) -> dict[str, tuple[str, int, str]]:
+    """Functions that decide whether the caller may touch a record: qualname -> (file, line, how it refuses).
+
+    Found by structure (the function takes arguments and refuses with 403 or a permission error), or named in
+    the profile under ``authorization_checks``. Route handlers and authentication guards are not access checks.
+    """
+    handlers = {r.handler for r in index.routes}
+    named = {str(e["function"] if isinstance(e, dict) else e) for e in index.packs.org.get("authorization_checks", [])
+             if not isinstance(e, dict) or e.get("status", "approved") in {"approved", "reproduced"}}
+    out: dict[str, tuple[str, int, str]] = {}
+    for qual, fn in index.functions.items():
+        if fn.is_test or qual in handlers or index.packs.auth_guard_for(fn.name):
+            continue
+        if any(qual.endswith(n) or fn.short == n for n in named):
+            out[qual] = (fn.file, fn.start, f"named in {index.packs.org_path}: authorization_checks")
+            continue
+        if not [p for p in fn.params if p.name not in {"self", "cls"}]:
+            continue
+        hit = refusal(fn.node, codes=(403,))
+        if hit:
+            out[qual] = (fn.file, hit[0], hit[1])
+    return out
+
+
+def _checks_called(index: RepoIndex, handler: str, checks: dict[str, tuple[str, int, str]]) -> dict[str, int]:
+    """Access checks a handler reaches directly or through one call: qualname -> line in the handler."""
+    found: dict[str, int] = {}
+    for call in index.functions[handler].calls:
+        for callee in call.resolved:
+            if callee in checks:
+                found.setdefault(callee, call.line)
+            elif callee in index.functions:
+                for inner in index.functions[callee].calls:
+                    for deeper in inner.resolved:
+                        if deeper in checks:
+                            found.setdefault(deeper, call.line)
+    return found
+
+
+def _resource(path: str) -> str | None:
+    """The collection a route addresses: the segment before its first identifier (/api/v1/orders/{order_id} -> orders)."""
+    segments = [s for s in path.split("/") if s]
+    first = next((i for i, s in enumerate(segments) if s.startswith("{")), None)
+    return segments[first - 1] if first else None
+
+
+def scan_authorization(index: RepoIndex, files: set[str] | None = None) -> list[Finding]:
+    """A handler that takes a record identifier and skips the access check most of its neighbours make.
+
+    Nothing here names a helper. The convention is read from the repository: among the authenticated handlers
+    on one collection, the ones that take an identifier, which access check do at least half of them call?
+    A handler in that group that calls no access check at all is reported, with the neighbours as evidence.
+    """
+    checks = _access_checks(index)
+    if not checks:
+        return []
+    groups: dict[tuple[str, str, str], dict[str, Route]] = {}
+    for route in index.routes:
+        resource = _resource(route.path)
+        if resource and route.requires_auth and route.handler in index.functions:
+            groups.setdefault((route.file, route.router_var, resource), {}).setdefault(route.handler, route)
+    out: list[Finding] = []
+    for (_file, _router, resource), members in groups.items():
+        if len(members) < 3:
+            continue
+        called = {handler: _checks_called(index, handler, checks) for handler in members}
+        for check in sorted(set().union(*called.values())):
+            callers = [h for h in members if check in called[h]]
+            if len(callers) < 2 or len(callers) * 2 < len(members):
+                continue
+            helper = index.functions[check]
+            where, line, how = checks[check]
+            for handler, route in members.items():
+                if called[handler] or (files is not None and route.file not in files):
+                    continue   # it makes some access check, or it is outside the scope of this scan
+                fn = index.functions[handler]
+                ids = ", ".join(re.findall(r"\{(\w+)", route.path))
+                first = index.functions[callers[0]]
+                names = ", ".join(f"{index.functions[h].short}()" for h in callers[:4])
+                out.append(make_finding(
+                    family="missing_authz", rule_id="RIPPLE-API-NOAUTHZ", file=route.file, start=route.line, end=fn.start, symbol=fn.short,
+                    snippet=index.source(route.file, route.line, fn.start),
+                    message=f"{route.key} uses {ids} without the access check its neighbours make ({helper.short}())",
+                    evidence=[
+                        EvidenceItem(kind="auth", file=route.file, line=fn.start, detail=f"{fn.short}() takes {ids} and reaches no access check", code=index.line(route.file, fn.start)),
+                        EvidenceItem(kind="auth", file=first.file, line=called[callers[0]][check],
+                                     detail=f"{len(callers)} of {len(members)} handlers on /{resource}/{{…}} call {helper.short}() before using the identifier ({names})",
+                                     code=index.line(first.file, called[callers[0]][check])),
+                        EvidenceItem(kind="code", file=where, line=line, detail=f"{helper.short}() is an access check: {how}", code=index.line(where, line)),
+                    ],
+                    sink_api=f"route:{route.key}", discriminator=route.key,
+                ))
     return out
 
 

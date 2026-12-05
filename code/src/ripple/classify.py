@@ -106,6 +106,7 @@ def _hunk(diff: Diff, path: str, line: int) -> str:
 def _fact(f: Finding) -> str:
     return {
         "sqli": "query text built from request-controlled values", "missing_auth": "route declared without the authentication dependency",
+        "missing_authz": "handler uses a record identifier without the access check its neighbours call",
         "path_traversal": "unchecked path join added", "sensitive_logging": "logging of request headers added",
     }.get(f.rule_family, f.vuln_type.lower() + " introduced")
 

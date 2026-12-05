@@ -67,6 +67,11 @@ CATALOG: dict[str, RuleMeta] = {
                              "L", "N", "H", "N", "N", "N", "N",
                              "Add the same authentication dependency the sibling routes use, and a test that an anonymous call gets 401.",
                              "authentication"),
+    "missing_authz": RuleMeta("missing_authz", "Missing Authorization (access check skipped)", "CWE-862", "A01:2025 Broken Access Control", 0.4,
+                              "L", "N", "H", "L", "N", "N", "L",
+                              "Reuse the policy helper the adjacent handlers call, before the record is fetched, and add a regression "
+                              "test in which a caller from another tenant is refused.",
+                              "authorization"),
     "probe_exposure": RuleMeta("probe_exposure", "Unauthenticated Operational Probe", "CWE-306", "A02:2025 Security Misconfiguration", 0.4,
                                "H", "N", "L", "N", "N", "N", "N",  # AC:H: exposure needs the gateway to route the probe publicly
                                "Confirm the gateway owns probe exposure; otherwise restrict the probe to the internal network.",
@@ -112,7 +117,7 @@ BANDIT_FAMILY = {
 CWE_FAMILY = {
     "CWE-89": "sqli", "CWE-78": "cmdi", "CWE-95": "code_injection", "CWE-94": "code_injection", "CWE-502": "deserialization",
     "CWE-22": "path_traversal", "CWE-918": "ssrf", "CWE-532": "sensitive_logging", "CWE-798": "hardcoded_secret",
-    "CWE-259": "hardcoded_secret", "CWE-306": "missing_auth", "CWE-327": "weak_hash", "CWE-328": "weak_hash",
+    "CWE-259": "hardcoded_secret", "CWE-306": "missing_auth", "CWE-862": "missing_authz", "CWE-639": "missing_authz", "CWE-327": "weak_hash", "CWE-328": "weak_hash",
     "CWE-295": "tls_verify_off", "CWE-489": "debug_enabled", "CWE-732": "iac_wildcard_policy",
 }
 
@@ -128,6 +133,7 @@ IMPACT: dict[str, str] = {
     "error_echo": "Rejected input, which can include a secret a caller mistyped, is copied to logs and responses.",
     "hardcoded_secret": "Anyone who can read the source or the image holds a working credential, and it cannot be rotated without a release.",
     "missing_auth": "An anonymous caller could use this business operation and see the data it returns.",
+    "missing_authz": "{who} could read or change a record that belongs to someone else by sending its identifier.",
     "probe_exposure": "If the gateway routes this probe publicly, an anonymous caller learns service and dependency state.",
     "weak_hash": "Values protected by this hash can be forged or recovered with modest effort.",
     "tls_verify_off": "A party on the network path could read or alter this connection without detection.",
@@ -155,6 +161,7 @@ VERIFY: dict[str, str] = {
     "error_echo": "A rejected request's response and log entry name the field and the error type, not the submitted value.",
     "hardcoded_secret": "The value is absent from the source and the image, the service starts from managed configuration, and the old value is rotated.",
     "missing_auth": "An anonymous request to the route receives 401.",
+    "missing_authz": "A test with two tenants: a signed-in caller asking for the other tenant's record receives 403 from this route.",
     "probe_exposure": "The probe does not answer from outside the internal network, or the gateway owner confirms it is not routed.",
     "weak_hash": "The code path uses SHA-256 or stronger (a password KDF for passwords), and stored values are migrated.",
     "tls_verify_off": "A connection to a host with an untrusted certificate fails.",

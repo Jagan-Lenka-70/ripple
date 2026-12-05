@@ -298,6 +298,7 @@ def to_assessment(r: ScanResult, reviewer: str = "Ripple (automated; engineer to
 def _expected(f: Finding) -> str:
     return {
         "sqli": "request values bound as query parameters", "missing_auth": "the route requires the same authentication as its siblings",
+        "missing_authz": "the handler makes the same access check as its neighbours before using the identifier",
         "path_traversal": "the resolved path stays inside the storage root", "ssrf": "outbound destinations checked against an approved list",
         "sensitive_logging": "credentials and tokens never written to logs", "error_echo": "error responses omit submitted sensitive values",
     }.get(f.rule_family, "the secure-coding standard is met")

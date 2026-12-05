@@ -21,7 +21,7 @@ AC = {"L": 0.77, "H": 0.44}
 PR_U = {"N": 0.85, "L": 0.62, "H": 0.27}
 UI = {"N": 0.85, "R": 0.62}
 CIA = {"H": 0.56, "L": 0.22, "N": 0.0}
-ROUTE_CONTEXT = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "missing_auth", "probe_exposure", "weak_hash", "tls_verify_off"}
+ROUTE_CONTEXT = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "missing_auth", "missing_authz", "probe_exposure", "weak_hash", "tls_verify_off"}
 
 
 def roundup(value: float) -> float:
@@ -126,6 +126,9 @@ def _confidence(f: Finding) -> None:
             factors.append(ConfidenceFactor(name="requirement_says_auth", delta=0.15, evidence="a requirement document names this route with authentication"))
         if any("sibling routes" in e.detail for e in f.evidence):
             factors.append(ConfidenceFactor(name="sibling_consistency", delta=0.15, evidence="sibling routes are authenticated"))
+    if f.rule_family == "missing_authz":
+        factors.append(ConfidenceFactor(name="convention_inferred", delta=0.0, evidence="the access check is inferred from what neighbouring handlers call; "
+                                        "name it under authorization_checks in the profile to make it explicit"))
     if f.actionability.verdict == "likely_non_actionable":
         factors.append(ConfidenceFactor(name="validated_non_actionable", delta=-0.4, evidence="; ".join(f.actionability.reasons)[:160]))
     if any(e.kind == "pack" and "heuristic" in e.detail for e in f.evidence):

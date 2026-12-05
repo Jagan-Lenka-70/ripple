@@ -13,7 +13,7 @@ from .index import FunctionInfo, RepoIndex, Route
 from .models import EvidenceItem, Finding
 from .scanners.python_rules import _param_deps
 
-ROUTE_FAMILIES = {"missing_auth", "probe_exposure"}
+ROUTE_FAMILIES = {"missing_auth", "missing_authz", "probe_exposure"}
 CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf"}
 
 
@@ -60,6 +60,11 @@ def _route_finding(f: Finding, index: RepoIndex) -> None:
     f.exploitability.authenticated = False
     f.exploitability.user_controlled_input = bool(route.user_inputs)
     f.exploitability.attack_path = [f"{route.key} (no auth guard)", f"{index.functions[route.handler].short}()"]
+    if f.rule_family == "missing_authz":   # the caller is signed in; what is missing is the check on the record
+        f.exploitability.authenticated = route.requires_auth
+        f.exploitability.user_controlled_input = True
+        f.exploitability.attack_path = [f"{route.key} ({'auth: ' + str(route.auth_level) if route.requires_auth else 'NO AUTH'})",
+                                        f"{index.functions[route.handler].short}() [no access check on the record]"]
 
 
 def _apply_chains(f: Finding, fn: FunctionInfo, chains: list[list[str]], index: RepoIndex) -> None:

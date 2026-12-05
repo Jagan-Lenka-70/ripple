@@ -44,11 +44,11 @@ from .models import Finding
 from .packs import Packs, load_packs
 from .scanners.external import import_sarif
 from .scanners.python_rules import _param_deps, derived_sinks
+from .structure import refusal
 
 SINK_FAMILIES = ("sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf")
 FRAMEWORKS_READ = {"fastapi": "FastAPI", "starlette": "Starlette", "flask": "Flask", "django": "Django"}
 FRAMEWORKS_NOT_READ = {"aiohttp": "aiohttp", "tornado": "Tornado", "sanic": "Sanic", "falcon": "Falcon", "bottle": "Bottle", "pyramid": "Pyramid"}
-REJECT_NAMES = ("PermissionDenied", "Unauthorized", "Forbidden", "NotAuthenticated", "AuthenticationFailed", "HttpResponseForbidden")
 PLAIN_BASES = {"View", "APIView", "MethodView", "object", "Resource", "TemplateView", "ListView", "DetailView", "GenericAPIView", "ViewSet", "ModelViewSet"}
 # Calls that are never a sink of the families above; kept out of the "cannot follow" list and of model prompts.
 NOT_A_SINK = {"str", "int", "float", "bool", "len", "list", "dict", "set", "tuple", "print", "repr", "format", "join", "get", "append",
@@ -180,52 +180,25 @@ def _unknown_calls(index: RepoIndex, limit: int = 15) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- 3a. guard proposals (structure, then a person)
-def _const(node: ast.AST | None) -> Any:
-    return node.value if isinstance(node, ast.Constant) else None
-
-
-def _rejects(node: ast.AST) -> tuple[int, str] | None:
-    """Does this definition refuse a request? Returns (line, how) for the first refusal found."""
-    for n in ast.walk(node):
-        if isinstance(n, ast.Raise) and n.exc is not None:
-            text = ast.unparse(n.exc)
-            if any(k in text for k in REJECT_NAMES) or re.search(r"\b40[13]\b|HTTP_40[13]", text):
-                return n.lineno, f"raises {text[:60]}"
-        elif isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and n.value.elts and _const(n.value.elts[-1]) in (401, 403):
-            return n.lineno, f"answers {_const(n.value.elts[-1])}"
-        elif isinstance(n, ast.Call):
-            name = (_call_name(n.func) or "").split(".")[-1]
-            if name == "abort" and n.args and _const(n.args[0]) in (401, 403):
-                return n.lineno, f"abort({_const(n.args[0])})"
-            if name == "HttpResponseForbidden":
-                return n.lineno, "answers 403"
-            if name == "redirect" and "login" in ast.unparse(n).lower():
-                return n.lineno, "redirects to the login page"
-            status = next((_const(k.value) for k in n.keywords if k.arg in {"status", "status_code"}), None)
-            if status in (401, 403):
-                return n.lineno, f"answers {status}"
-    return None
-
-
 def _definition(index: RepoIndex, name: str, classes: dict[str, tuple[str, ast.ClassDef]]) -> tuple[str | None, tuple[int, str, str] | None]:
     """Where ``name`` is defined in this repository and, when it refuses requests, (line, how, file)."""
     for qual in index.by_name.get(name, []):
         fn = index.functions[qual]
         if fn.is_test:
             continue
-        hit = _rejects(fn.node)
+        hit = refusal(fn.node)
         if hit:
             return f"{fn.file}:{fn.start}", (*hit, fn.file)
         for call in fn.calls:  # one level down: a guard that delegates the refusal to a helper
             for callee in call.resolved:
                 inner = index.functions[callee]
-                hit = _rejects(inner.node)
+                hit = refusal(inner.node)
                 if hit:
                     return f"{fn.file}:{fn.start}", (*hit, inner.file)
         return f"{fn.file}:{fn.start}", None
     if name in classes:
         file, node = classes[name]
-        hit = _rejects(node)
+        hit = refusal(node)
         return f"{file}:{node.lineno}", (*hit, file) if hit else None
     return None, None
 

@@ -32,7 +32,7 @@ from .memory import MemoryStore
 from .models import Coverage, Finding, ScanResult
 from .packs import load_packs
 from .policy import evaluate, load_policy
-from .scanners.api_rules import scan_routes
+from .scanners.api_rules import scan_authorization, scan_routes
 from .scanners.external import import_sarif, run_bandit
 from .scanners.iac_rules import scan_iac
 from .scanners.python_rules import scan_python
@@ -63,7 +63,7 @@ def ripple_home() -> Path:
 
 
 def _scan(index: RepoIndex, files: set[str] | None, opts: ScanOptions, errors: list[str], coverage: Coverage, include_sarif: bool) -> list[Finding]:
-    findings = scan_python(index, files) + scan_routes(index, files) + scan_iac(index, files)
+    findings = scan_python(index, files) + scan_routes(index, files) + scan_authorization(index, files) + scan_iac(index, files)
     manifests = {"pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt"}
     if files is None or any(f.split("/")[-1] in manifests for f in files):
         findings += scan_dependencies(index)
