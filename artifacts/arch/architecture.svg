@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 704" width="1600" height="704" font-family="Arial, Helvetica, sans-serif">
-<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#163A5F"/></marker><marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B4610B"/></marker></defs>
-<rect width="1600" height="704" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 764" width="1600" height="764" font-family="Arial, Helvetica, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#163A5F"/></marker><marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B4610B"/></marker><marker id="arrV" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6B4FA3"/></marker></defs>
+<rect width="1600" height="764" fill="#FFFFFF"/>
 <text x="20.0" y="34.0" font-size="21" fill="#163A5F" text-anchor="start" font-weight="700">Ripple: one engine, two scan modes, and a loop that turns a late finding into an early check</text>
 <rect x="20" y="56" width="190" height="336" rx="10" fill="#F4F8FC" stroke="#B9CCDC" stroke-width="1.5"/>
 <text x="36.0" y="92.5" font-size="19" fill="#17324D" text-anchor="start" font-weight="700">Where it runs</text>
@@ -92,38 +92,49 @@
 <path d="M737 224.0 L756 224.0" stroke="#163A5F" stroke-width="2.2" fill="none" marker-end="url(#arr)"/>
 <path d="M977 224.0 L996 224.0" stroke="#163A5F" stroke-width="2.2" fill="none" marker-end="url(#arr)"/>
 <path d="M1261 224.0 L1280 224.0" stroke="#163A5F" stroke-width="2.2" fill="none" marker-end="url(#arr)"/>
-<rect x="760" y="418" width="820" height="48" rx="8" fill="#FFFFFF" stroke="#163A5F" stroke-width="1.5"/>
-<text x="776.0" y="448.0" font-size="16.5" fill="#163A5F" text-anchor="start" font-weight="700">Result</text>
-<text x="844.0" y="448.0" font-size="15" fill="#17324D" text-anchor="start">exit status  ·  review comment  ·  SARIF  ·  JSON  ·  reviewer summary  ·  hash-chained audit trail</text>
+<rect x="760" y="418" width="498" height="126" rx="10" fill="#F5F1FB" stroke="#6B4FA3" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="776.0" y="445.0" font-size="16.5" fill="#6B4FA3" text-anchor="start" font-weight="700">Local model</text>
+<text x="882.0" y="445.0" font-size="14" fill="#52667A" text-anchor="start">optional, off by default (Qwen through LM Studio)</text>
+<text x="776.0" y="469.0" font-size="14.5" fill="#17324D" text-anchor="start">Asked only on request, for findings that need a judgement call: Ripple</text>
+<text x="776.0" y="487.9" font-size="14.5" fill="#17324D" text-anchor="start">and Bandit disagree, a finding needs context, or an earlier decision no</text>
+<text x="776.0" y="506.7" font-size="14.5" fill="#17324D" text-anchor="start">longer applies. It drafts reviewer notes.</text>
+<text x="776.0" y="532.0" font-size="14.5" fill="#17324D" text-anchor="start" font-weight="700">It cannot change a status, a score, a decision or the gate.</text>
+<path d="M1129.0 394 L1129.0 415" stroke="#6B4FA3" stroke-width="2.2" fill="none" stroke-dasharray="6 4" marker-end="url(#arrV)"/>
+<rect x="1284" y="418" width="296" height="126" rx="10" fill="#FFFFFF" stroke="#163A5F" stroke-width="1.5"/>
+<text x="1300.0" y="445.0" font-size="16.5" fill="#163A5F" text-anchor="start" font-weight="700">Result</text>
+<text x="1300.0" y="469.0" font-size="14.5" fill="#17324D" text-anchor="start">Exit status, review comment, SARIF,</text>
+<text x="1300.0" y="487.9" font-size="14.5" fill="#17324D" text-anchor="start">JSON, reviewer summary, hash-chained</text>
+<text x="1300.0" y="506.7" font-size="14.5" fill="#17324D" text-anchor="start">audit trail.</text>
 <path d="M1432.0 394 L1432.0 415" stroke="#163A5F" stroke-width="2.2" fill="none" marker-end="url(#arr)"/>
-<rect x="12" y="484" width="1576" height="170" rx="12" fill="#FFF8EE" stroke="#B4610B" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="32.0" y="522.0" font-size="17" fill="#B4610B" text-anchor="start" font-weight="700">The learn loop</text>
-<text x="32.0" y="546.0" font-size="14.5" fill="#17324D" text-anchor="start">A vulnerability found late</text>
-<text x="32.0" y="564.9" font-size="14.5" fill="#17324D" text-anchor="start">becomes a check that runs</text>
-<text x="32.0" y="583.7" font-size="14.5" fill="#17324D" text-anchor="start">before the next commit.</text>
-<rect x="236" y="498" width="214" height="142" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
-<text x="250.0" y="526.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">Repository profile</text>
-<text x="250.0" y="547.0" font-size="14" fill="#52667A" text-anchor="start">.ripple/org.yaml</text>
-<text x="250.0" y="572.0" font-size="14.5" fill="#17324D" text-anchor="start">Guards, wrappers, library</text>
-<text x="250.0" y="590.9" font-size="14.5" fill="#17324D" text-anchor="start">sinks, cleaners. A file</text>
-<text x="250.0" y="609.7" font-size="14.5" fill="#17324D" text-anchor="start">reviewed like code.</text>
-<rect x="476" y="498" width="782" height="142" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
-<text x="492.0" y="526.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">ripple learn</text>
-<text x="492.0" y="554.0" font-size="15" fill="#17324D" text-anchor="start" font-weight="700">From a late finding</text>
-<text x="492.0" y="575.0" font-size="14.5" fill="#17324D" text-anchor="start">Each call near the finding is tried as a sink and the code</text>
-<text x="492.0" y="593.9" font-size="14.5" fill="#17324D" text-anchor="start">is re-scanned. The entry is kept only if Ripple then</text>
-<text x="492.0" y="612.7" font-size="14.5" fill="#17324D" text-anchor="start">reports that finding itself.</text>
-<text x="875.0" y="554.0" font-size="15" fill="#17324D" text-anchor="start" font-weight="700">From the code</text>
-<text x="875.0" y="575.0" font-size="14.5" fill="#17324D" text-anchor="start">Wrappers are derived. Guards, and labels from the</text>
-<text x="875.0" y="593.9" font-size="14.5" fill="#17324D" text-anchor="start">optional local model, are only proposed: no effect until a</text>
-<text x="875.0" y="612.7" font-size="14.5" fill="#17324D" text-anchor="start">person approves them by name.</text>
-<rect x="1284" y="498" width="296" height="142" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
-<text x="1298.0" y="526.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">A finding made late</text>
-<text x="1298.0" y="554.0" font-size="14.5" fill="#17324D" text-anchor="start">A penetration test, another scanner or a</text>
-<text x="1298.0" y="572.9" font-size="14.5" fill="#17324D" text-anchor="start">code review, given as SARIF or CSV.</text>
-<path d="M1280 569.0 L1263 569.0" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
-<path d="M472 569.0 L455 569.0" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
-<path d="M343.0 495 L343.0 396" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
-<text x="355.0" y="470.0" font-size="14" fill="#B4610B" text-anchor="start" font-style="italic">loaded by every scan</text>
-<text x="20.0" y="690.0" font-size="14" fill="#52667A" text-anchor="start">Controls: no network at scan time  ·  fixes run on a copy and a person commits  ·  nothing is suppressed automatically  ·  the optional local model is off by default and cannot change a verdict</text>
+<path d="M1261 481.0 L1280 481.0" stroke="#6B4FA3" stroke-width="2.2" fill="none" stroke-dasharray="6 4" marker-end="url(#arrV)"/>
+<rect x="12" y="564" width="1576" height="162" rx="12" fill="#FFF8EE" stroke="#B4610B" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="32.0" y="602.0" font-size="17" fill="#B4610B" text-anchor="start" font-weight="700">The learn loop</text>
+<text x="32.0" y="626.0" font-size="14.5" fill="#17324D" text-anchor="start">A vulnerability found late</text>
+<text x="32.0" y="644.9" font-size="14.5" fill="#17324D" text-anchor="start">becomes a check that runs</text>
+<text x="32.0" y="663.7" font-size="14.5" fill="#17324D" text-anchor="start">before the next commit.</text>
+<rect x="236" y="578" width="214" height="134" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
+<text x="250.0" y="606.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">Repository profile</text>
+<text x="250.0" y="627.0" font-size="14" fill="#52667A" text-anchor="start">.ripple/org.yaml</text>
+<text x="250.0" y="652.0" font-size="14.5" fill="#17324D" text-anchor="start">Guards, wrappers, library</text>
+<text x="250.0" y="670.9" font-size="14.5" fill="#17324D" text-anchor="start">sinks, cleaners. A file</text>
+<text x="250.0" y="689.7" font-size="14.5" fill="#17324D" text-anchor="start">reviewed like code.</text>
+<rect x="476" y="578" width="782" height="134" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
+<text x="492.0" y="606.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">ripple learn</text>
+<text x="492.0" y="634.0" font-size="15" fill="#17324D" text-anchor="start" font-weight="700">From a late finding</text>
+<text x="492.0" y="655.0" font-size="14.5" fill="#17324D" text-anchor="start">Each call near the finding is tried as a sink and the code</text>
+<text x="492.0" y="673.9" font-size="14.5" fill="#17324D" text-anchor="start">is re-scanned. The entry is kept only if Ripple then</text>
+<text x="492.0" y="692.7" font-size="14.5" fill="#17324D" text-anchor="start">reports that finding itself.</text>
+<text x="875.0" y="634.0" font-size="15" fill="#17324D" text-anchor="start" font-weight="700">From the code</text>
+<text x="875.0" y="655.0" font-size="14.5" fill="#17324D" text-anchor="start">Wrappers are derived. Guards, and labels from the</text>
+<text x="875.0" y="673.9" font-size="14.5" fill="#17324D" text-anchor="start">optional local model, are only proposed: no effect until a</text>
+<text x="875.0" y="692.7" font-size="14.5" fill="#17324D" text-anchor="start">person approves them by name.</text>
+<rect x="1284" y="578" width="296" height="134" rx="10" fill="#FFFFFF" stroke="#B4610B" stroke-width="1.6"/>
+<text x="1298.0" y="606.0" font-size="16.5" fill="#B4610B" text-anchor="start" font-weight="700">A finding made late</text>
+<text x="1298.0" y="634.0" font-size="14.5" fill="#17324D" text-anchor="start">A penetration test, another scanner or a</text>
+<text x="1298.0" y="652.9" font-size="14.5" fill="#17324D" text-anchor="start">code review, given as SARIF or CSV.</text>
+<path d="M1280 645.0 L1263 645.0" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
+<path d="M472 645.0 L455 645.0" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
+<path d="M343.0 575 L343.0 396" stroke="#B4610B" stroke-width="2.2" fill="none" marker-end="url(#arrA)"/>
+<text x="355.0" y="550.0" font-size="14" fill="#B4610B" text-anchor="start" font-style="italic">loaded by every scan</text>
+<text x="20.0" y="750.0" font-size="14" fill="#52667A" text-anchor="start">Controls: no network at scan time  ·  fixes run on a copy and a person commits  ·  nothing is suppressed automatically  ·  decisions are append-only and hash-chained</text>
 </svg>

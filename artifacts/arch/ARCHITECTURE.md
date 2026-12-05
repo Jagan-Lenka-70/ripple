@@ -36,6 +36,21 @@ those names to a profile, `.ripple/org.yaml`, which the index loads on every sca
 
 Walk-through with real output: [`docs/LEARN.md`](../../docs/LEARN.md).
 
+## The optional local model
+Off by default (`LLM_PROVIDER=none`). With a local OpenAI-compatible server (LM Studio or Ollama, for example
+with a Qwen model) it is used in two places, and only on request:
+
+- **Reviewer notes** (`model_review.py`; the "Ask the local model" button, or `POST /api/scans/{id}/model-review`).
+  It is asked about findings that need a judgement call: another scanner (Bandit) reports a finding that Ripple
+  judged not exploitable, Ripple needs deployment or design context, or an earlier decision no longer applies
+  cleanly. It drafts the reasoning and the one question a person must answer, for at most six findings.
+- **Sink labels** (`ripple learn --model`). It proposes labels for library calls that no list names. They are
+  written as `proposed` and need approval by name.
+
+It never scans the repository, its output is not stored, and it cannot change a status, a score, a decision or
+the gate. Without a model every result is the same. So far this path is tested with recorded replies, not with
+a live model.
+
 ## Context-retrieval approach
 The planner starts from the changed hunks and expands outwards only along relations that can change security impact:
 the enclosing function, its callers up to the entry points, its callees, the authorisation guard and sibling routes,
