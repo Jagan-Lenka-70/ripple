@@ -1,7 +1,9 @@
 """Optional local-model review: off by default, advisory only, and it can never change a result."""
 from __future__ import annotations
 
+import io
 import json
+import urllib.error
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,3 +80,70 @@ def test_unusable_or_unreachable_model_is_ignored(client, monkeypatch) -> None:
     monkeypatch.setattr(mr.urllib.request, "urlopen", lambda *a, **k: _Reply('{"assessment": "definitely", "reasoning": "x"}'))
     assert client.post(f"/api/scans/{scan['scan_id']}/model-review").json()["reviews"] == []
     assert client.post("/api/scans/nope/model-review").status_code == 404
+
+
+ANSWER = '{"assessment": "likely_real", "reasoning": "The query is built from caller input.", "question_for_owner": "Is the route public?"}'
+
+
+def _local(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "local")
+    monkeypatch.setenv("LLM_BASE_URL", "http://model.invalid/v1")
+    monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
+
+
+def test_thinking_is_switched_off_and_a_leaked_reasoning_block_is_ignored(monkeypatch) -> None:
+    _local(monkeypatch)
+    bodies = []
+
+    def fake(req, timeout=0):
+        bodies.append(json.loads(req.data))
+        return _Reply('<think>Maybe {"assessment": "unsure"} first.</think>' + ANSWER)
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake)
+    assert mr._ask("a finding")["assessment"] == "likely_real"
+    assert bodies[0]["reasoning_effort"] == "none" and bodies[0]["max_tokens"] > 0
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "")                 # leave the choice to the server
+    mr._ask("a finding")
+    assert "reasoning_effort" not in bodies[1]
+
+
+def test_a_server_that_rejects_the_thinking_switch_is_asked_again_without_it(monkeypatch) -> None:
+    _local(monkeypatch)
+    bodies = []
+
+    def strict(req, timeout=0):
+        body = json.loads(req.data)
+        bodies.append(body)
+        if "reasoning_effort" in body:
+            raise urllib.error.HTTPError(req.full_url, 400, "unknown field", {}, io.BytesIO(b""))
+        return _Reply(ANSWER)
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", strict)
+    assert mr._ask("a finding")["assessment"] == "likely_real"
+    assert ["reasoning_effort" in b for b in bodies] == [True, False]
+
+    def broken(req, timeout=0):
+        bodies.append(json.loads(req.data))
+        raise urllib.error.HTTPError(req.full_url, 500, "server error", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", broken)
+    assert mr._ask("a finding") is None and len(bodies) == 3      # any other error is not retried
+
+
+def test_learn_uses_the_same_request_and_does_not_cache_an_empty_answer(monkeypatch, tmp_path) -> None:
+    from ripple import learn as learn_mod
+
+    _local(monkeypatch)
+    monkeypatch.setenv("RIPPLE_HOME", str(tmp_path))
+    replies = ["", '{"labels": []}']
+    bodies = []
+
+    def fake(req, timeout=0):
+        bodies.append(json.loads(req.data))
+        return _Reply(replies[len(bodies) - 1])
+
+    monkeypatch.setattr(mr.urllib.request, "urlopen", fake)
+    assert learn_mod._chat("which calls are sinks?") is None       # an empty answer is not kept
+    assert learn_mod._chat("which calls are sinks?") == '{"labels": []}'
+    assert learn_mod._chat("which calls are sinks?") == '{"labels": []}' and len(bodies) == 2   # the third call is the cache
+    assert all(b["reasoning_effort"] == "none" for b in bodies)

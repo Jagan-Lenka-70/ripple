@@ -28,7 +28,6 @@ import os
 import re
 import sys
 import tempfile
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -40,6 +39,7 @@ import yaml
 from .catalog import CWE_FAMILY
 from .engine import ScanOptions, full_scan, ripple_home
 from .index import GUARD_WRAPPERS, PLAIN_DECORATORS, RepoIndex, _call_name, _walk_own
+from .model_review import post_chat
 from .models import Finding
 from .packs import Packs, load_packs
 from .scanners.external import import_sarif
@@ -400,17 +400,9 @@ def _chat(prompt: str) -> str | None:
     cache = ripple_home() / "cache" / f"model-{hashlib.sha256((os.environ.get('LLM_MODEL', '') + prompt).encode()).hexdigest()[:16]}.txt"
     if cache.is_file():
         return cache.read_text(encoding="utf-8")
-    body = json.dumps({"model": os.environ.get("LLM_MODEL", "local-model"), "temperature": 0, "stream": False, "max_tokens": 700,
-                       "messages": [{"role": "system", "content": "You label function names for a static analyser. Answer with JSON only. /no_think"},
-                                    {"role": "user", "content": prompt}]}).encode()
-    headers = {"Content-Type": "application/json"}
-    if os.environ.get("LLM_API_KEY"):
-        headers["Authorization"] = "Bearer " + os.environ["LLM_API_KEY"]
-    try:
-        req = urllib.request.Request(os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions", data=body, headers=headers)
-        with urllib.request.urlopen(req, timeout=float(os.environ.get("LLM_TIMEOUT_S", "120"))) as resp:
-            text = json.loads(resp.read())["choices"][0]["message"]["content"]
-    except Exception:  # unreachable model: learn carries on without labels
+    text = post_chat([{"role": "system", "content": "You label function names for a static analyser. Answer with JSON only."},
+                      {"role": "user", "content": prompt}], 700, float(os.environ.get("LLM_TIMEOUT_S", "120")))
+    if not text:               # unreachable model or an empty answer: learn carries on without labels, and nothing is cached
         return None
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(text, encoding="utf-8")

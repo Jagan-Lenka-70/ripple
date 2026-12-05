@@ -206,8 +206,10 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - Calls are resolved by name and import; dynamic dispatch and library internals are not followed. Each scan's
   coverage section states what was not analysed.
 - A PASS means none of the implemented checks fired on the selected scope. It is not proof that code is secure.
-- The optional local model (finding review, and sink labels in `learn`) has been tested with recorded replies
-  only, not with a live model.
+- The optional local model (finding review, and sink labels in `learn`) was run live once, with Qwen 3.5 9B in
+  LM Studio on a 16 GB laptop: 6 of 6 review questions answered in 48 s, and one sink label proposed in 4 s. Two
+  of the six review notes misstated a fact from the evidence they were given, which is why the notes stay
+  advisory. This was one run, not an evaluation of the model ([`docs/LEARN.md`](docs/LEARN.md)).
 - Decisions, trade-offs and the questions we asked the problem owners: [`docs/DECISIONS.md`](docs/DECISIONS.md).
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 
@@ -218,7 +220,7 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - `learn` for input sources, sanitisers and new route styles, not only sinks and guards.
 - An editor plug-in that runs the staged check on save, and trend reporting across scans.
 - A pilot on one team's repository in observe mode, to measure precision and recall with labels made by that team.
-- A live test of the optional local model.
+- An evaluation of the local model's notes against labelled answers. So far there is one live run.
 
 ## Team
 Team T49. Members are in [`submission.yaml`](submission.yaml).

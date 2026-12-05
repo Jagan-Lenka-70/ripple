@@ -48,8 +48,8 @@ with a Qwen model) it is used in two places, and only on request:
   written as `proposed` and need approval by name.
 
 It never scans the repository, its output is not stored, and it cannot change a status, a score, a decision or
-the gate. Without a model every result is the same. So far this path is tested with recorded replies, not with
-a live model.
+the gate. Without a model every result is the same. The automated tests use recorded replies. One live run, with
+Qwen 3.5 9B in LM Studio, is described in `docs/LEARN.md`.
 
 ## Context-retrieval approach
 The planner starts from the changed hunks and expands outwards only along relations that can change security impact:

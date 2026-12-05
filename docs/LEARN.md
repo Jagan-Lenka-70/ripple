@@ -139,7 +139,24 @@ the rest are written as `proposed` with the findings they would add. Replies are
 run is free. The model is never called during a commit or pull-request scan.
 
 Suggested settings for a 9B model on a laptop: 4-bit quantisation, context 8192, temperature 0, thinking off.
-We tested this path with a recorded reply (`code/test/test_learn.py`), not with a live model.
+Ripple sends `reasoning_effort: none` with each request; `LLM_REASONING_EFFORT` changes it, and a server that
+rejects the field is asked again without it.
+
+### Live run (6 December 2026)
+
+Qwen 3.5 9B (MLX, 4-bit, context 8192) in LM Studio 0.4.29 on an Apple M3 laptop with 16 GB. One run of each path:
+
+| Path | Result |
+|---|---|
+| `learn --model` on a copy of `flask-ledger` | 1 call asked (`warehouse.pull`), labelled `sqli` in 4 s and written as `proposed`. The findings did not change, because nobody had approved the label |
+| Review notes on the full Atlas scan (the "Ask the local model" button) | 6 of 6 questions answered in 48 s. All six answers were "unsure", each with one question for the owner. Gate, statuses and scores were the same afterwards |
+| One question with thinking left on | 85 s, 1,409 reasoning tokens. With `reasoning_effort: none`: 3 s. `/no_think` in the prompt had no effect on this model |
+
+Two of the six review notes misstated a fact from the evidence they were given: Atlas says the health probes
+belong to the gateway, and the notes named a different owner. We did not check the other four line by line. The
+notes are a draft for a reviewer. This is one run, not an evaluation of the model.
+
+The automated tests use recorded replies (`code/test/test_learn.py`, `code/test/test_rules_model_review.py`).
 
 ## Limits
 

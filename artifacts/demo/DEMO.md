@@ -50,3 +50,20 @@ The same from a terminal, with no browser: `python -m ripple walkthrough --all` 
 | 3:20 | Step 4, then the Decision memory screen | An earlier decision comes back as context. An engineer must confirm it. A decision is suspended when the code it relied on changes. |
 | 4:10 | Step 5 | From a blocked submission to a running corrected service. |
 | 4:40 | Deck, slide 4 | The measured numbers, the caveat, and the ask: a four-week pilot. |
+
+## Optional: the local model
+
+Ripple's results do not need a model. To show the optional reviewer notes, start a local model first. With
+LM Studio and Qwen 3.5 9B (about 6 GB):
+
+```bash
+lms get qwen/qwen3.5-9b --mlx -y
+lms load qwen/qwen3.5-9b -c 8192
+lms server start
+docker run --rm --env-file .env.example -e LLM_PROVIDER=local -e LLM_BASE_URL=http://host.docker.internal:1234/v1 -e LLM_MODEL=qwen/qwen3.5-9b -p 8080:8080 ripple
+```
+
+In the Review screen, run the full repository scan of Atlas and press "Ask the local model about the open
+questions". The model drafts a note for each finding that needs a person's judgement, about 8 seconds per finding
+on a 16 GB laptop. The gate, the statuses and the scores stay the same. Say on camera that the notes are a draft:
+in our live run two of six misstated a fact (`docs/LEARN.md`).

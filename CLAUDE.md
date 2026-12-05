@@ -33,7 +33,8 @@ highs, scanners that produce noise without context, and decisions that are forgo
 
 The core is deterministic and offline. A local model is optional and off by default (`LLM_PROVIDER=none`): `model_review.py`
 drafts reviewer reasoning and `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
-gate, and it has been tested with recorded replies only.
+gate. Tests use recorded replies; one live run (Qwen 3.5 9B in LM Studio, 6 Dec) is in `docs/LEARN.md`. Requests switch
+the model's thinking off (`reasoning_effort: none`, `LLM_REASONING_EFFORT` overrides).
 
 ## 2. Repository layout
 ```
@@ -68,7 +69,7 @@ code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (au
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 172 tests, offline (~45 s locally)
+code/test/                  pytest suite: 175 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -120,7 +121,7 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.
 - Vanilla JS UI served by FastAPI instead of React (no build step, smaller image).
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
-- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`) and a live run of the local model.
+- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`).
   `main` must be moved to each new commit on `ripple-prototype`; only `main` is evaluated.
 - No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. Code in languages other than Python comes in through SARIF only.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.

@@ -10,13 +10,15 @@ Guardrails:
   a severity, a CVSS score, a decision or the gate.
 - No model, an unreachable model or an unusable answer leaves the result exactly as it was.
 
-Configuration: LLM_PROVIDER=local, LLM_BASE_URL (e.g. http://localhost:1234/v1), LLM_MODEL, optional LLM_API_KEY.
+Configuration: LLM_PROVIDER=local, LLM_BASE_URL (e.g. http://localhost:1234/v1), LLM_MODEL, optional LLM_API_KEY,
+LLM_TIMEOUT_S and LLM_REASONING_EFFORT.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -55,18 +57,40 @@ def _prompt(f: dict[str, Any], why: str) -> str:
             'using only the facts above", "question_for_owner": "the one question a person must answer to settle it"}')
 
 
-def _ask(prompt: str) -> dict[str, Any] | None:
-    body = json.dumps({"model": os.environ.get("LLM_MODEL", "local-model"), "temperature": 0, "stream": False,
-                       "messages": [{"role": "system", "content": "You are a careful application security reviewer. Do not invent facts."},
-                                    {"role": "user", "content": prompt}]}).encode()
+def post_chat(messages: list[dict[str, str]], max_tokens: int, timeout: float) -> str | None:
+    """One request to the local OpenAI-compatible server. Returns the answer text, or None when there is none.
+
+    The request switches the model's thinking off (``reasoning_effort: none``). Measured with Qwen 3.5 9B in
+    LM Studio, one question: 85 s with thinking, 3 s without, and the same assessment. Set
+    LLM_REASONING_EFFORT to another value, or to an empty string to leave the choice to the server. A server that
+    rejects the field is asked once more without it.
+    """
+    body: dict[str, Any] = {"model": os.environ.get("LLM_MODEL", "local-model"), "temperature": 0, "stream": False,
+                            "max_tokens": max_tokens, "messages": messages}
     headers = {"Content-Type": "application/json"}
     if os.environ.get("LLM_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["LLM_API_KEY"]
+    effort = os.environ.get("LLM_REASONING_EFFORT", "none")
+    for extra in ([{"reasoning_effort": effort}, {}] if effort else [{}]):
+        try:
+            req = urllib.request.Request(os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions",
+                                         data=json.dumps(body | extra).encode(), headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                text = json.loads(resp.read())["choices"][0]["message"]["content"] or ""
+            return re.sub(r"<think>.*?</think>", "", text, flags=re.S)     # some servers leave the reasoning in the answer
+        except urllib.error.HTTPError as exc:
+            if exc.code != 400 or not extra:
+                return None
+        except Exception:        # unreachable model or unusable reply
+            return None
+    return None
+
+
+def _ask(prompt: str) -> dict[str, Any] | None:
+    text = post_chat([{"role": "system", "content": "You are a careful application security reviewer. Do not invent facts."},
+                      {"role": "user", "content": prompt}], 600, float(os.environ.get("LLM_TIMEOUT_S", "60")))
     try:
-        req = urllib.request.Request(os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions", data=body, headers=headers)
-        with urllib.request.urlopen(req, timeout=float(os.environ.get("LLM_TIMEOUT_S", "60"))) as resp:
-            text = json.loads(resp.read())["choices"][0]["message"]["content"]
-        data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
+        data = json.loads(re.search(r"\{.*\}", text or "", re.S).group(0))
         if data.get("assessment") not in VERDICTS:
             return None
         return {"assessment": data["assessment"], "reasoning": str(data.get("reasoning", ""))[:600],
