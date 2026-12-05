@@ -35,7 +35,8 @@ LANGUAGE_BY_SUFFIX = {
 NO_RULES = {"javascript", "typescript", "java", "go", "kotlin", "csharp", "ruby", "php", "c", "cpp", "rust", "scala", "swift",
             "groovy", "shell", "dependency-manifest"}
 # Dependency manifests of ecosystems the dependency scanner does not read.
-UNREAD_MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+READ_MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "package.json", "package-lock.json"}   # Maven, Gradle, npm
+UNREAD_MANIFESTS = {"yarn.lock", "pnpm-lock.yaml",
                     "go.mod", "go.sum", "gemfile", "gemfile.lock", "cargo.toml", "cargo.lock", "composer.json", "composer.lock"}
 
 
@@ -47,6 +48,8 @@ def language_of(path: Path) -> str:
         return "compose"
     if name == "requirements.txt" or name.endswith("requirements.txt"):
         return "requirements"
+    if name in READ_MANIFESTS:
+        return "manifest"
     if name in UNREAD_MANIFESTS or name.endswith(".csproj"):
         return "dependency-manifest"
     return LANGUAGE_BY_SUFFIX.get(path.suffix.lower(), "other")

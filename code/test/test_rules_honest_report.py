@@ -24,7 +24,7 @@ JAVA = """public class Orders {
 
 def test_a_language_without_rules_is_not_a_pass(tmp_path: Path) -> None:
     (tmp_path / "Orders.java").write_text(JAVA, encoding="utf-8")
-    (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+    (tmp_path / "go.mod").write_text("module example.com/orders\n", encoding="utf-8")   # a manifest Ripple does not read
     r = full_scan(tmp_path, ScanOptions(use_bandit=False))
     assert r.gate.verdict == "WARN" and any("NOT analysed" in reason for reason in r.gate.reasons)
     assert r.coverage.not_analysed == {"java": 1, "dependency-manifest": 1} and r.coverage.files_analysed == 0

@@ -73,9 +73,12 @@ def score(f: Finding, policy: dict[str, Any], today: date | None = None) -> None
         rationale.append(f"AV:{av} PR:{pr} family default ({meta.vuln_type}; no HTTP entry-point context applies)")
     if f.rule_family == "missing_auth":
         pr = "N"
-    vector = f"CVSS:3.1/AV:{av}/AC:{meta.ac}/PR:{pr}/UI:{meta.ui}/S:U/C:{meta.c}/I:{meta.i}/A:{meta.a}"
-    base = cvss31(av, meta.ac, pr, meta.ui, meta.c, meta.i, meta.a)
-    rationale.append(f"C:{meta.c}/I:{meta.i}/A:{meta.a} impact defaults for {f.cwe or meta.vuln_type}")
+    c, i, a = meta.c, meta.i, meta.a
+    if f.rule_family == "vulnerable_dependency" and any("Advisory severity=critical" in (e.detail or "") for e in f.evidence):
+        c = i = a = "H"   # the advisory itself is rated critical (remote code execution): do not score it with the family default
+    vector = f"CVSS:3.1/AV:{av}/AC:{meta.ac}/PR:{pr}/UI:{meta.ui}/S:U/C:{c}/I:{i}/A:{a}"
+    base = cvss31(av, meta.ac, pr, meta.ui, c, i, a)
+    rationale.append(f"C:{c}/I:{i}/A:{a} " + ("from the advisory's critical rating" if (c, i, a) != (meta.c, meta.i, meta.a) else f"impact defaults for {f.cwe or meta.vuln_type}"))
     level = level_for(base)
     if f.rule_family == "external":
         level = _cap_to_tool_severity(f, level, rationale)

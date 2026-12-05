@@ -31,6 +31,10 @@ def correlate(findings: list[Finding]) -> list[Finding]:
 def _same(a: Finding, b: Finding) -> bool:
     if a.location.file != b.location.file:
         return False
+    if "ripple" in a.tools and "ripple" in b.tools:
+        # Two findings from Ripple's own rules are separate sinks by construction (two vulnerable packages on
+        # adjacent lines, two queries in one function). Only results from different tools are merged.
+        return a.fingerprint == b.fingerprint
     fam_a, fam_b = a.rule_family, b.rule_family
     if fam_a != fam_b and "external" not in {fam_a, fam_b}:
         return False

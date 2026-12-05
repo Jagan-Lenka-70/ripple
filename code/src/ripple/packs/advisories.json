@@ -1,7 +1,7 @@
 {
   "snapshot": "ripple-demo-advisory-snapshot",
   "snapshot_date": "2026-12-05",
-  "note": "Small offline snapshot of real, long-published PyPI advisories for the offline path. In CI, refresh it from OSV (ripple never calls the network during a scan or in tests).",
+  "note": "Small offline snapshot of real, long-published advisories (PyPI, Maven, npm, and one system package) for the offline path. In CI, refresh it from OSV (ripple never calls the network during a scan or in tests).",
   "advisories": [
     {"id": "CVE-2020-14343", "package": "pyyaml", "fixed": "5.4", "summary": "Arbitrary code execution via full_load / FullLoader", "symbols": ["yaml.full_load", "yaml.load"]},
     {"id": "CVE-2024-24762", "package": "fastapi", "fixed": "0.109.1", "summary": "ReDoS in form-data Content-Type parsing (python-multipart)", "symbols": ["Form", "UploadFile"]},
@@ -9,6 +9,16 @@
     {"id": "CVE-2024-53981", "package": "python-multipart", "fixed": "0.0.18", "summary": "Excessive logging on malformed boundaries (DoS)", "symbols": []},
     {"id": "CVE-2024-35195", "package": "requests", "fixed": "2.32.0", "summary": "verify=False persists on a Session for later requests", "symbols": ["requests.Session"]},
     {"id": "CVE-2024-34064", "package": "jinja2", "fixed": "3.1.4", "summary": "xmlattr filter accepts keys with non-attribute characters (XSS)", "symbols": ["xmlattr"]},
-    {"id": "CVE-2019-7164", "package": "sqlalchemy", "fixed": "1.2.18", "summary": "SQL injection via order_by parameter", "symbols": ["order_by"]}
+    {"id": "CVE-2019-7164", "package": "sqlalchemy", "fixed": "1.2.18", "summary": "SQL injection via order_by parameter", "symbols": ["order_by"]},
+    {"id": "CVE-2021-44228", "ecosystem": "maven", "package": "org.apache.logging.log4j:log4j-core", "introduced": "2.0", "fixed": "2.15.0",
+     "also_fixed": ["2.12.2", "2.12.3", "2.12.4", "2.3.1", "2.3.2"], "upgrade_to": "2.17.1", "severity": "critical",
+     "summary": "Log4Shell: a JNDI lookup in logged text loads and runs code from a server the attacker names (2.17.1 also closes the follow-on CVE-2021-45046, CVE-2021-45105 and CVE-2021-44832)",
+     "symbols": ["org.apache.logging.log4j"]},
+    {"id": "CVE-2022-42889", "ecosystem": "maven", "package": "org.apache.commons:commons-text", "introduced": "1.5", "fixed": "1.10.0", "severity": "critical",
+     "summary": "Text4Shell: string interpolation with script, dns or url lookups runs code or contacts remote hosts", "symbols": ["StringSubstitutor"]},
+    {"id": "CVE-2021-23337", "ecosystem": "npm", "package": "lodash", "fixed": "4.17.21", "summary": "Command injection through the template function", "symbols": []},
+    {"id": "CVE-2021-44906", "ecosystem": "npm", "package": "minimist", "fixed": "1.2.6", "also_fixed": ["0.2.4"], "summary": "Prototype pollution through crafted arguments", "symbols": []},
+    {"id": "CVE-2024-3094", "ecosystem": "system", "package": "xz", "pattern": "(?i)\\b(xz-utils|xz-libs|liblzma\\d*|xz)[\\w.+~-]*?[=_@ :-]+v?5\\.6\\.[01](?!\\.?\\d|\\+really)", "upgrade_to": "5.6.2 or the distribution's reverted 5.4 build", "severity": "critical",
+     "summary": "Backdoor in the xz 5.6.0 and 5.6.1 release archives: liblzma can let a remote party run code through sshd", "symbols": []}
   ]
 }

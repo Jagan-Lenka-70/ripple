@@ -64,9 +64,11 @@ def ripple_home() -> Path:
 
 def _scan(index: RepoIndex, files: set[str] | None, opts: ScanOptions, errors: list[str], coverage: Coverage, include_sarif: bool) -> list[Finding]:
     findings = scan_python(index, files) + scan_routes(index, files) + scan_authorization(index, files) + scan_iac(index, files)
-    manifests = {"pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt"}
+    manifests = {"pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts",
+                 "package.json", "package-lock.json", "Dockerfile"}
     if files is None or any(f.split("/")[-1] in manifests for f in files):
         findings += scan_dependencies(index)
+        coverage.skipped_files = list(dict.fromkeys([*coverage.skipped_files, *index.skipped]))   # manifests the dependency check could not read fully
     if opts.use_bandit:
         bandit, status = run_bandit(index, files, errors)
         coverage.scanners["bandit"] = status
