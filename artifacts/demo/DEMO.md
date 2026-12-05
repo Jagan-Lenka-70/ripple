@@ -32,7 +32,7 @@ The site works on your own code, not only on the sample:
 | 3 Detect | What each detector did, and how many findings two detectors agree on |
 | 4 Judge | Each finding with its status, CVSS score, confidence and the changed line that caused it; the gate |
 | Model | Asked only when the detectors disagree or neither can answer |
-| Manual check | Which of those findings need a person, decided by the CVSS score |
+| Manual check | Which of those findings need a person, decided by the CVSS score. The model can add a finding to this list, never remove one |
 | 5 Act | Open a finding to propose and verify a fix or record a decision; reports |
 
 To check every mandatory scenario from a terminal: `python -m ripple walkthrough --all` (exit status 0 when every check passes).

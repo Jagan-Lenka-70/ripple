@@ -25,7 +25,7 @@
         <button id="upload-btn" type="button">Upload a repository (.zip)</button><input type="file" id="upload-file" accept=".zip" class="hidden">
         <button id="remove-repo" type="button" class="small hidden">Remove this upload</button>
         <label>What to analyse
-          <select id="mode"><option value="full">The whole repository</option><option value="diff">A change (diff)</option></select>
+          <select id="mode"><option value="full">Scenario A: the whole repository</option><option value="diff">Scenario B: a change (diff)</option></select>
         </label>
         <label>Context scope
           <select id="scope"><option value="adaptive" selected>adaptive</option><option value="changed">changed files only</option><option value="full">full repository</option></select>
@@ -47,8 +47,9 @@
 
     <div id="empty" class="card empty">
       <h2>Analyse a repository or a change</h2>
-      <p>Choose a repository, or upload your own as a zip archive. Analyse all of it, or give it a change as a diff.
-        The result follows the pipeline below, and each stage shows what it did on your code.</p>
+      <p>Choose a repository, or upload your own as a zip archive. Analyse all of it (scenario A), or give it a change as a diff (scenario B).
+        To record a decision on a finding (scenario C), open the finding. When a later change brings the same pattern back, Ripple shows
+        the earlier decision on the new finding and asks an engineer to confirm it. The result follows the pipeline below.</p>
       <div class="pipe">
         <div class="stage"><b>1 Index</b><div class="small">files, routes, call graph</div></div>
         <div class="stage"><b>2 Scope</b><div class="small">the context a change needs</div></div>
@@ -103,8 +104,9 @@
   <!-- ================= Memory ================= -->
   <section id="view-memory" class="view hidden">
     <div class="card row-between">
-      <div><h2>Decision memory</h2><p class="muted">Every disposition is a record with an owner, an approver, an expiry and machine-checked assumptions.
-        A decision never suppresses a finding on its own: when the code it relied on changes, it is suspended and returns to this queue.</p></div>
+      <div><h2>Decision memory <span class="muted small">scenario C</span></h2><p class="muted">Every disposition is a record with an owner, an approver, an expiry and machine-checked assumptions.
+        A decision never suppresses a finding on its own: when the code it relied on changes, it is suspended and returns to this queue.
+        Confirming an earlier decision on a later finding writes a new record linked to the first. Both are kept.</p></div>
       <button id="seed" class="small" title="Decisions D1 to D5 and the historical findings that come with the Atlas sample">Load the sample decisions for Atlas</button>
     </div>
     <div class="card"><h3>Review queue</h3><div id="queue"></div></div>

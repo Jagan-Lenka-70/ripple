@@ -225,8 +225,8 @@ function renderPipe() {
 function renderTriage() {
   const out = $("#triage");
   if (!triage) { out.innerHTML = `<p class="muted">Checking which findings the detectors could not settle…</p>`; return; }
-  const rule = `<p class="small muted">The model is asked only when the detectors disagree or neither can answer. After that the CVSS score decides: 7.0 or higher always goes to a person;
-    below that a person checks only if the model thinks the finding is real, or is unsure about a medium one. ${esc(triage.note)}</p>`;
+  const rule = `<p class="small muted">The model is asked only when the detectors disagree or neither can answer. The CVSS score decides who needs a person: 4.0 or higher always.
+    Below that, only if the model thinks the finding is real. ${esc(triage.note)}</p>`;
   if (!triage.triage.length) { out.innerHTML = `<p><b>All ${triage.settled} findings were settled by the detectors.</b> The model was not asked and nothing waits for a manual check.</p>` + rule; return; }
   out.innerHTML = `<p><b>${triage.settled}</b> findings settled by the detectors · <b>${triage.triage.length}</b> not settled${triage.enabled ? ` · model <b>${esc(triage.model)}</b> asked about ${triage.asked}, ${triage.unanswered} without a usable answer` : " · no model configured"}
     · <b>${triage.manual_check}</b> go to a person, <b>${triage.no_manual_check}</b> need no manual check.</p>

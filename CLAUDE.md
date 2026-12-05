@@ -32,7 +32,7 @@ highs, scanners that produce noise without context, and decisions that are forgo
    approves it by name. See `docs/LEARN.md`.
 
 The core is deterministic and offline. A local model is optional and off by default (`LLM_PROVIDER=none`): `model_review.py`
-is asked only about findings the detectors could not settle (a disagreement, or no answer), and the CVSS score then decides which go to a person (`model_review.route`); `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
+is asked only about findings the detectors could not settle (a disagreement, or no answer), and the CVSS score decides which go to a person; the model can only escalate, never release (`model_review.route`, measurements in `docs/MODEL_EVAL.md`); `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
 gate. Tests use recorded replies; one live run (Qwen 3.5 9B in LM Studio, 6 Dec) is in `docs/LEARN.md`. Requests switch
 the model's thinking off (`reasoning_effort: none`, `LLM_REASONING_EFFORT` overrides).
 
@@ -69,7 +69,7 @@ code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (au
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 184 tests, offline (~45 s locally)
+code/test/                  pytest suite: 186 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 

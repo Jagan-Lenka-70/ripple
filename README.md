@@ -136,9 +136,11 @@ change (paste a diff or choose a diff file). The result is laid out as the pipel
 Scope, Detect, Judge, then the model and the manual check, then Act. Each stage shows what it did on that run.
 
 The local model is asked only about findings the detectors could not settle: Ripple and another detector
-disagree, or neither can answer without deployment context. The CVSS score then decides who needs a person: 7.0
-or higher always; below that only if the model thinks the finding is real, or is unsure about a medium one.
-Without a model, every unsettled finding goes to a person. The model never changes a status, a score or the gate.
+disagree, or neither can answer without deployment context. The CVSS score decides who needs a person: 4.0 or
+higher always. The model can only add suspicion: below 4.0, a "likely real" answer sends the finding to a person,
+and a "not real" answer changes nothing. It never changes a status, a score or the gate. We measured why:
+one comment in the code made the model call a real SQL injection "not real" 3 times of 3
+([`docs/MODEL_EVAL.md`](docs/MODEL_EVAL.md)).
 
 Uploaded code is analysed statically. Its tests are not executed when a fix is checked, unless the operator sets
 `RIPPLE_RUN_UPLOADED_CODE=1`. For the Atlas sample, `candidate-a.patch` passes and `candidate-b.patch` is blocked.

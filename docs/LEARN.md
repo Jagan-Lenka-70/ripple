@@ -150,11 +150,14 @@ Qwen 3.5 9B (MLX, 4-bit, context 8192) in LM Studio 0.4.29 on an Apple M3 laptop
 |---|---|
 | `learn --model` on a copy of `flask-ledger` | 1 call asked (`warehouse.pull`), labelled `sqli` in 4 s and written as `proposed`. The findings did not change, because nobody had approved the label |
 | Review notes on the full Atlas scan (the six findings the detectors could not settle) | 6 of 6 questions answered in 48 s. All six answers were "unsure", each with one question for the owner. Gate, statuses and scores were the same afterwards |
+| The same six findings after the prompt change of `docs/MODEL_EVAL.md` (code without comments, no Ripple verdict) | 6 of 6 answered in 97 s. All six answers were "likely real", so all six went to a person, including three with a CVSS score below 4.0. Gate, statuses and scores were the same afterwards |
 | One question with thinking left on | 85 s, 1,409 reasoning tokens. With `reasoning_effort: none`: 3 s. `/no_think` in the prompt had no effect on this model |
 
 Two of the six review notes misstated a fact from the evidence they were given: Atlas says the health probes
 belong to the gateway, and the notes named a different owner. We did not check the other four line by line. The
-notes are a draft for a reviewer. This is one run, not an evaluation of the model.
+notes are a draft for a reviewer. This is one run, not an evaluation of the model. In the second run the model
+did not separate the six findings from each other: it only added work for a person. That is the safe direction,
+and it is the only direction the routing allows.
 
 The automated tests use recorded replies (`code/test/test_learn.py`, `code/test/test_rules_model_review.py`).
 

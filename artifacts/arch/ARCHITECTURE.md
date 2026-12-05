@@ -44,8 +44,9 @@ with a Qwen model) it is used in two places:
   each analysis). The model is asked only when the detectors could not settle a finding: another detector
   reports it and Ripple judged it not exploitable (a disagreement), or neither can answer without deployment or
   design context, or an earlier decision no longer applies cleanly. At most six findings per run. The CVSS score
-  then decides who needs a person: 7.0 or higher always; below that only if the model thinks the finding is
-  real, or is unsure about a medium one. Without a model every unsettled finding goes to a person.
+  decides who needs a person: 4.0 or higher always. The model can only add suspicion: below 4.0 a "likely real"
+  answer sends the finding to a person, and a "not real" answer changes nothing. The model does not see Ripple's
+  verdict or the comments in the code. The measurements behind these rules are in `docs/MODEL_EVAL.md`.
 - **Sink labels** (`ripple learn --model`). It proposes labels for library calls that no list names. They are
   written as `proposed` and need approval by name.
 

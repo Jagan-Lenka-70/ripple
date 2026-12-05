@@ -31,7 +31,8 @@ def enabled() -> bool:
 
 
 def status() -> str:
-    return f"available ({os.environ.get('LLM_MODEL', 'default model')}, on request)" if enabled() else "not run (LLM_PROVIDER=none)"
+    return (f"available ({os.environ.get('LLM_MODEL', 'default model')}; asked only about findings the detectors could not settle)"
+            if enabled() else "not run (LLM_PROVIDER=none)")
 
 
 def needs_judgement(f: dict[str, Any]) -> str | None:
@@ -54,30 +55,34 @@ def needs_judgement(f: dict[str, Any]) -> str | None:
 def route(cvss: float | None, assessment: str | None) -> tuple[str, str]:
     """Who has to look at a finding the detectors could not settle: a person, or nobody for now.
 
-    Decided by the CVSS score first and the model's answer second. The finding stays in the report either way.
+    The CVSS score decides. The model can only add suspicion: its answer can send a low finding to a person, and it
+    can never take a finding away from one. Text in the code can steer a model (one comment made it call a real SQL
+    injection "not real", 3 runs of 3, docs/MODEL_EVAL.md), so nothing here may depend on the model saying "not real".
+    The finding stays in the report either way.
     """
     score = cvss or 0.0
-    if score >= 7.0:
-        return "manual_check", f"CVSS {score:.1f} is high or critical: a person always checks"
-    if assessment is None:
-        return "manual_check", "no model answer: a person checks"
+    if score >= 4.0:
+        return "manual_check", f"CVSS {score:.1f} is medium or higher: a person checks, whatever the model says"
     if assessment == "likely_real":
-        return "manual_check", "the model thinks it is real"
-    if assessment == "unsure" and score >= 4.0:
-        return "manual_check", f"the model is unsure and CVSS {score:.1f} is medium"
-    opinion = "is unsure" if assessment == "unsure" else "thinks it is not real"
-    return "no_manual_check", f"CVSS {score:.1f} is low and the model {opinion}: reported, no manual check needed"
+        return "manual_check", f"CVSS {score:.1f} is low, but the model thinks it is real: sent to a person"
+    return "no_manual_check", f"CVSS {score:.1f} is low: reported, no manual check needed"
+
+
+def _code(snippet: str) -> str:
+    """The finding's code without its comments: a comment is text an author controls, and it can steer the model."""
+    return "\n".join(re.sub(r"(^|\s)#.*$", "", line).rstrip() for line in (snippet or "").splitlines())
 
 
 def _prompt(f: dict[str, Any], why: str) -> str:
+    """The question for the model. It gets the code and the facts, not Ripple's verdict: with the verdict in the prompt
+    the model repeated it (docs/MODEL_EVAL.md)."""
     loc = f.get("location", {})
     evidence = "\n".join(f"- {e.get('kind')}: {e.get('file')}:{e.get('line')} {e.get('detail', '')}" for e in f.get("evidence", [])[:8])
     return (f"Finding: {f.get('vuln_type')} ({f.get('cwe', '')}) at {loc.get('file')}:{loc.get('start_line')} in {loc.get('symbol')}\n"
-            f"Message: {f.get('message')}\nCode: {f.get('snippet', '')}\nSeverity: {f.get('severity', {}).get('level')} "
-            f"{f.get('severity', {}).get('cvss_vector') or ''}\nRipple's verdict: {f.get('actionability', {}).get('verdict')}\n"
-            f"Evidence:\n{evidence}\nWhy a reviewer is needed: {why}\n\n"
+            f"Message: {f.get('message')}\nCode (comments removed):\n{_code(f.get('snippet', ''))}\n"
+            f"Facts:\n{evidence}\n\n"
             'Reply with JSON only: {"assessment": "likely_real" | "likely_not_real" | "unsure", "reasoning": "two sentences, '
-            'using only the facts above", "question_for_owner": "the one question a person must answer to settle it"}')
+            'using only the code and the facts above", "question_for_owner": "the one question a person must answer to settle it"}')
 
 
 def post_chat(messages: list[dict[str, str]], max_tokens: int, timeout: float) -> str | None:
@@ -143,7 +148,6 @@ def review(scan: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"enabled": enabled(), "reviews": reviews, "triage": triage, "settled": len(scan.get("findings", [])) - len(unsettled),
                            "manual_check": manual, "no_manual_check": len(triage) - manual}
     if not enabled():
-        return out | {"note": "No local model is configured (set LLM_PROVIDER=local, LLM_BASE_URL and LLM_MODEL). "
-                              "Every finding the detectors could not settle goes to a person."}
+        return out | {"note": "No local model is configured (set LLM_PROVIDER=local, LLM_BASE_URL and LLM_MODEL). The CVSS score alone decides."}
     return out | {"model": os.environ.get("LLM_MODEL", "local-model"), "asked": len(todo), "unanswered": failed,
-                  "note": "Advisory only. The model cannot change a status, a score, a decision or the gate."}
+                  "note": "The model can send a finding to a person. It cannot take one away, and it cannot change a status, a score, a decision or the gate."}

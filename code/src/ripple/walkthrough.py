@@ -428,22 +428,41 @@ def step_staged(env: Env) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- offline, provenance
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+OUTSIDE = ["..", "../..", "/etc", "atlas/../../..", ".git"]
+
+
 def step_offline(env: Env) -> dict[str, Any]:
+    from urllib.parse import urlparse
+
+    from fastapi import HTTPException
+
+    from . import api
+    from . import model_review as mr
     from .evaluate import eval_provenance
 
     prov = eval_provenance(env.atlas, env.org)
     provider = os.environ.get("LLM_PROVIDER", "none") or "none"
     advisories = json.loads((PKG / "packs" / "advisories.json").read_text(encoding="utf-8"))
     r = full_scan(env.atlas, ScanOptions(org_pack=env.org, use_bandit=False))
+    model_host = urlparse(os.environ.get("LLM_BASE_URL", "")).hostname or ""
+    refused = []
+    for name in OUTSIDE:
+        try:
+            api._repo(name)
+        except HTTPException:
+            refused.append(name)
     checks = [
         _check("Developer-written and AI-assisted code get the same result", prov["identical"],
                f"the same {prov['n']} findings, scanned once marked as written by a person and once as AI-assisted: identical severity, confidence and verdict"),
-        _check("No hosted model is needed", True, f"LLM_PROVIDER={provider}; model review: {r.coverage.model_review}. "
-               + ("Every result on this screen comes from the deterministic engine." if provider == "none" else "The local model only drafts reviewer notes; it cannot change a result.")),
+        _check("No hosted model is needed", not mr.enabled() or model_host in LOCAL_HOSTS,
+               f"LLM_PROVIDER={provider}; model review: {r.coverage.model_review}. "
+               + ("Every result comes from the deterministic engine." if not mr.enabled()
+                  else f"The model runs on {model_host}. It is asked only about findings the detectors could not settle, and it cannot change a result.")),
         _check("Dependency advisories are read from a bundled snapshot, not from the network", bool(advisories.get("advisories")),
                f"{len(advisories.get('advisories', []))} advisories, snapshot of {advisories.get('snapshot_date', 'unknown date')}"),
-        _check("Only the bundled synthetic samples can be scanned from this server", True,
-               "the API refuses any repository outside the samples folder: " + ", ".join(sorted(p.name for p in env.atlas.parent.iterdir() if p.is_dir() and p.name not in {"patches", "org-packs", "sarif"}))),
+        _check("The server reads only the bundled samples and repositories uploaded to it", len(refused) == len(OUTSIDE),
+               f"{len(refused)} of {len(OUTSIDE)} requests for a path outside those two folders were refused: {', '.join(OUTSIDE)}"),
     ]
     return {"checks": checks, "scans": [], "summary": "identical results, no model, no network"}
 

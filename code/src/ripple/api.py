@@ -205,7 +205,10 @@ def demo_catalog() -> dict[str, Any]:
 def _dump(scan) -> dict[str, Any]:
     from .review import cvss_breakdown, review_summary
 
+    from . import model_review
+
     data = {**scan.model_dump(mode="json"), "review_summary": review_summary(scan)}
+    data["coverage"]["model_review"] = model_review.status()
     for f in data["findings"]:
         f["severity"]["cvss_breakdown"] = cvss_breakdown(f["severity"].get("cvss_vector"))
     return data
