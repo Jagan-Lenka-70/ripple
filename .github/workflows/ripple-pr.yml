@@ -23,7 +23,7 @@ jobs:
     env:
       TARGET: code/samples/atlas-demo
       PYTHONPATH: code/src
-      RIPPLE_HOME: ${{ runner.temp }}/ripple
+      RIPPLE_HOME: /tmp/ripple
     steps:
       - uses: actions/checkout@v4
         with:

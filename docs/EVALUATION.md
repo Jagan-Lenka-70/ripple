@@ -1,6 +1,6 @@
 # Evaluation — Ripple on the Atlas sample
 
-Measured on 2026-12-05 11:40 UTC · Ripple 0.9.0 · Python 3.14.6 · Darwin arm64.
+Measured on 2026-12-05 12:53 UTC · Ripple 0.9.0 · Python 3.14.6 · Darwin arm64.
 Labels are **our own** (`code/eval/ground_truth.yaml`, each with its reason); the organisers' answer key is hidden. All numbers are **measured on Atlas** (n stated per table). Re-run: `ripple eval -o docs/EVALUATION.md --verify-fixes`.
 
 > **Read with care.** The team built the rules while studying Atlas, so these scores show the design works on the case it was designed for; they do not prove accuracy on unseen code. Atlas-specific names live only in `code/samples/org-packs/atlas.yaml`, and `code/test/test_generality.py` runs the same engine on a small repository the rules never saw. A pilot on a real team repository (observe mode) is the honest next measurement.
@@ -11,7 +11,7 @@ Labels are **our own** (`code/eval/ground_truth.yaml`, each with its reason); th
 - False-positive traps identified as non-actionable with evidence: **3/3** (G2 allow-listed ORDER BY, G5 mitigated path join, G12 package not installed)
 - Precision **1.00** · recall **1.00** (reportable = not non-actionable; TP 13, FP 0, FN 0)
 - Raw Bandit on `src/`: 2 results (B608); Ripple keeps the real one (G1, corroborated by Bandit) and explains the other (G2) as non-actionable. Findings confirmed by 2 tools: 2.
-- Full scan time: **1135 ms** for 47 files (call edges resolved/unresolved: 58/1).
+- Full scan time: **1128 ms** for 47 files (call edges resolved/unresolved: 58/1).
 
 | ID | Expected | Ripple verdict | Severity | Tools | Why (our label) |
 |---|---|---|---|---|---|
@@ -38,13 +38,13 @@ Expected statuses per patch come from the ground truth. *Changed-only* reads onl
 
 | Patch | Expected gate | Changed-only | Naive full+diff | **Adaptive (Ripple)** | Full (control) | Adaptive context | Adaptive time |
 |---|---|---|---|---|---|---|---|
-| candidate-a.patch | PASS | 2/2 · gate PASS | 2/2 | **2/2 · gate PASS ✅** | 2/2 · gate PASS | 12 files, 269/3402 LOC, 26 items, 0 pruned | 1682 ms |
-| candidate-b.patch | BLOCK | 4/4 · gate BLOCK | 4/4 | **4/4 · gate BLOCK ✅** | 4/4 · gate BLOCK | 11 files, 265/3400 LOC, 25 items, 0 pruned | 1594 ms |
-| candidate-c-document-preview.patch | WARN | 4/5 · gate WARN | 3/5 | **5/5 · gate WARN ✅** | 5/5 · gate WARN | 14 files, 265/3370 LOC, 29 items, 0 pruned | 1630 ms |
-| candidate-d-partner-live.patch | WARN | 1/1 · gate WARN | 0/1 | **1/1 · gate WARN ✅** | 1/1 · gate WARN | 9 files, 152/3355 LOC, 13 items, 0 pruned | 1527 ms |
-| counter-harmless-document-edit.patch | PASS | 0/0 · gate PASS | 0/0 | **0/0 · gate PASS ✅** | 0/0 · gate PASS | 11 files, 124/3352 LOC, 15 items, 0 pruned | 1602 ms |
-| memory-case1-allowlisted-sort.patch | PASS | 1/1 · gate PASS | 1/1 | **1/1 · gate PASS ✅** | 1/1 · gate PASS | 2 files, 28/3362 LOC, 5 items, 0 pruned | 1151 ms |
-| memory-case3-raw-sort.patch | BLOCK | 1/1 · gate BLOCK | 1/1 | **1/1 · gate BLOCK ✅** | 1/1 · gate BLOCK | 9 files, 181/3365 LOC, 16 items, 0 pruned | 1569 ms |
+| candidate-a.patch | PASS | 2/2 · gate PASS | 2/2 | **2/2 · gate PASS ✅** | 2/2 · gate PASS | 12 files, 269/3402 LOC, 26 items, 0 pruned | 1687 ms |
+| candidate-b.patch | BLOCK | 4/4 · gate BLOCK | 4/4 | **4/4 · gate BLOCK ✅** | 4/4 · gate BLOCK | 11 files, 265/3400 LOC, 25 items, 0 pruned | 1587 ms |
+| candidate-c-document-preview.patch | WARN | 4/5 · gate WARN | 3/5 | **5/5 · gate WARN ✅** | 5/5 · gate WARN | 14 files, 265/3370 LOC, 29 items, 0 pruned | 1651 ms |
+| candidate-d-partner-live.patch | WARN | 1/1 · gate WARN | 0/1 | **1/1 · gate WARN ✅** | 1/1 · gate WARN | 9 files, 152/3355 LOC, 13 items, 0 pruned | 1522 ms |
+| counter-harmless-document-edit.patch | PASS | 0/0 · gate PASS | 0/0 | **0/0 · gate PASS ✅** | 0/0 · gate PASS | 11 files, 124/3352 LOC, 15 items, 0 pruned | 1610 ms |
+| memory-case1-allowlisted-sort.patch | PASS | 1/1 · gate PASS | 1/1 | **1/1 · gate PASS ✅** | 1/1 · gate PASS | 2 files, 28/3362 LOC, 5 items, 0 pruned | 1150 ms |
+| memory-case3-raw-sort.patch | BLOCK | 1/1 · gate BLOCK | 1/1 | **1/1 · gate BLOCK ✅** | 1/1 · gate BLOCK | 9 files, 181/3365 LOC, 16 items, 0 pruned | 1546 ms |
 
 **Totals (n = 14 expected statuses over 7 patches):** changed-only 13/14 · naive 11/14 · **adaptive 14/14** · full 14/14 · adaptive gate verdicts correct 7/7.
 
@@ -78,9 +78,9 @@ The same 17 findings scanned as human-written and as AI-assisted give **identica
 
 | Where | Finding | Verdict | Finding gone | Repo tests | Coverage | Regression test | Time |
 |---|---|---|---|---|---|---|---|
-| Scenario A | SQL Injection @ catalog_search | VERIFIED | True | 17 passed / 0 failed | 93.16 | fails before: True, passes after: True | 9.8 s |
-| Scenario A | Sensitive Data in Logs @ RequestContextMiddleware.dispatch | VERIFIED | True | 17 passed / 0 failed | 93.16 | fails before: True, passes after: True | 10.0 s |
+| Scenario A | SQL Injection @ catalog_search | VERIFIED | True | 17 passed / 0 failed | 93.16 | fails before: True, passes after: True | 9.9 s |
+| Scenario A | Sensitive Data in Logs @ RequestContextMiddleware.dispatch | VERIFIED | True | 17 passed / 0 failed | 93.16 | fails before: True, passes after: True | 9.9 s |
 | candidate-b.patch | SQL Injection @ CustomerService.summary | VERIFIED | True | 19 passed / 0 failed | 93.35 | fails before: True, passes after: True | 10.0 s |
 | candidate-b.patch | Missing Authentication for Business Route @ get_customer_summary | VERIFIED | True | 19 passed / 0 failed | 93.35 | fails before: True, passes after: True | 10.0 s |
-| candidate-c-document-preview.patch | Path Traversal @ DocumentStore.read_by_name | VERIFIED | True | 18 passed / 0 failed | 92.96 | fails before: True, passes after: True | 9.7 s |
+| candidate-c-document-preview.patch | Path Traversal @ DocumentStore.read_by_name | VERIFIED | True | 18 passed / 0 failed | 92.96 | fails before: True, passes after: True | 9.6 s |
 
