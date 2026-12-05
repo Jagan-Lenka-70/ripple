@@ -1,0 +1,10 @@
+# Ripple as a pre-commit hook: scans the staged change with repository context and
+# refuses the commit when it introduces, modifies or exposes a critical/high finding.
+- id: ripple
+  name: Ripple security scan (staged changes)
+  description: Diff scan of the staged change; exit status 1 blocks the commit.
+  entry: python -m ripple scan . --staged
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
