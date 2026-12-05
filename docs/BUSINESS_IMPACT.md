@@ -19,6 +19,17 @@ observe mode first, at no infrastructure cost.
 | Exceptions in spreadsheets or tickets, rarely revisited | Exceptions have an owner, a second approver, an expiry, and machine-checked assumptions. **They switch themselves off when the code they relied on changes.** |
 | Another platform to buy and run | One container step in the existing pipeline. Keeps current scanners (SARIF in and out). Offline. No server, no database. |
 
+## Expected improvements, by the four areas the problem statement names
+
+| Area | Today | Expected with Ripple | What the estimate rests on |
+|---|---|---|---|
+| Detection quality | Findings arrive without context; real ones and false alarms look the same | Each finding is validated and carries its evidence; false alarms are explained | Atlas: 16 of 16 seeded conditions with the correct verdict, 3 of 3 traps explained. Public code: 26 of 30 findings true after our fixes (first run 20 of 84) |
+| Developer effort | Every finding is checked by hand | The author acts on what the change caused; the rest is listed apart | Candidate B: 2 of 19 reported findings were caused by the change. A fix is proven in about 10 s |
+| Feedback time | After deployment | At commit, then on the pull request | Staged change: 0.5 to 0.9 s over three runs. Pull-request scan: about 1.5 s |
+| Security risk | A flaw is live until a later scan finds it; exceptions are rarely re-checked | A change that adds a critical or high finding does not merge; an exception ends when its assumption breaks | Gate correct on 7 of 7 sample patches; 2 decisions suspended by drift, 1 kept |
+
+These are results on samples and on a small set of public repositories. The pilot below is how the real numbers get measured.
+
 ## Measured evidence (on the organisers' Atlas sample)
 Labelled **measured**. n is given. These show the design works on Atlas; they are not a claim about all code.
 

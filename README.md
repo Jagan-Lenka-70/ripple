@@ -162,6 +162,7 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 
 | Public repositories Ripple had never seen (4 repositories; every finding in Python code read and labelled, method in the linked document) | First run: 20 of 84 findings true (24%). After general fixes, none of which names a repository: 26 of 30 (87%). Atlas results unchanged |
 | Holdout repository, scanned once with the code frozen | 0 findings and 0 of 14 routes read; 3 weaknesses that Ripple has rules for were missed. After fixing the causes: 7 findings, 4 true and 3 false |
+| Full-scan time on larger Python code (four open-source packages from our own environment, Bandit off, one run each) | 7,100 lines in 0.4 s; 24,900 in 0.7 s; 47,000 in 2.4 s; 255,400 in 10.4 s. This is timing only: we did not read the findings those scans produced |
 
 We wrote the rules while studying Atlas, so the Atlas scores show fit to that repository, not accuracy on unseen
 code. The last two rows are the test on unseen code, with the first run and the misses reported as they were:
