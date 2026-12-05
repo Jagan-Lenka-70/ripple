@@ -8,7 +8,7 @@ Commit this link well before 06:00. Anything not pushed by then, including
 this link, is not evaluated.
 -->
 
-Demo video: <PASTE-YOUR-LINK-HERE>
+Demo video: https://youtu.be/qGqnynwZaOA
 
 ## Show the prototype
 

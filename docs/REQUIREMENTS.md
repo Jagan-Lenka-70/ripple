@@ -41,7 +41,7 @@ Status: **met**, **partly** (what is missing is stated), or **not done**.
 | 15 | Architecture diagram: components, data flow, context retrieval, analysis flow, security controls, how the modes differ | met | `artifacts/arch/architecture.png`, `artifacts/arch/ARCHITECTURE.md` |
 | 16 | Technical documentation: problem, design decisions, context selection, finding correlation, remediation workflow, limitations, future enhancements | met | `README.md` (problem, limitations, future enhancements), `docs/DECISIONS.md` (design decisions; remediation workflow in 2.9), `artifacts/arch/ARCHITECTURE.md` (context retrieval, finding correlation, analysis flow) |
 | 17 | Evaluation results for both scenarios: detected, expected, missed, non-actionable, time, remediation outcomes | met | `docs/EVALUATION.md`; public code Ripple had not seen: `docs/EXTERNAL_EVAL.md`; Walkthrough step 8 |
-| 18 | A 5 to 10 minute demo | **not done** | The video is not recorded yet. The link goes in `artifacts/demo/DEMO.md`, which also holds the run-sheet |
+| 18 | A 5 to 10 minute demo | met | The video link is in `artifacts/demo/DEMO.md`, which also holds the run-sheet |
 | 19 | Business impact summary | met | `docs/BUSINESS_IMPACT.md` |
 | 20 | Decision memory artifact: reusable schema or module | met | `code/schemas/decision-record.schema.json`, `code/src/ripple/memory.py`, `python -m ripple memory schema` |
 
@@ -80,7 +80,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 | Q13 no real or confidential data | met | Constraints above |
 | Q14 restricted internet or hosted models | met | Constraints above |
 | Q15 open source, licences documented | met | Constraints above |
-| Q16 what to submit | partly | Everything except the demo video (submission requirement 18) |
+| Q16 what to submit | met | Submission requirements 13 to 20 above |
 | Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language: Python has data flow and reachability; JavaScript, TypeScript, Java, Go and C# have statement rules plus routes, guards, request input and callers one call deep; dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF. The non-Python rules were tested on our own sample (`code/samples/polyglot`) and a reviewer's test files, not on public code |
 | Q19 reference code | met | `code/samples/atlas` is the organisers' sample, unmodified |
 
