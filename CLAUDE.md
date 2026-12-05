@@ -1,7 +1,7 @@
 # CLAUDE.md — Ripple (Code"IT"On 2026 · UC10 · Team 49)
 
 Working notes for anyone (human or agent) changing this repository. Read this before editing code.
-Status: **prototype**. The engine, the PR workflow, the pre-commit hook, `ripple learn` and the evaluations work end to end. The deck and the demo video are the team's open items.
+Status: **prototype**. The engine, the PR workflow, the pre-commit hook, `ripple learn` and the evaluations work end to end. The deck is in `docs/`. The demo video and the merge into `main` are the team's open items.
 Team version of this file in ASD-STE100 Simplified Technical English: `docs/TEAM_GUIDE_STE.md`.
 Remaining work and the 5-person split: `docs/TEAM_PLAN.md`. Frozen scope, red team: `docs/STRATEGY.md`. Decisions: `docs/DECISIONS.md`. Business case: `docs/BUSINESS_IMPACT.md`. Pitch + Q&A: `docs/PITCH_AND_QA.md`.
 
@@ -119,7 +119,8 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.
 - Vanilla JS UI served by FastAPI instead of React (no build step, smaller image).
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
-- Not done yet: the deck and the demo video (link goes in `artifacts/demo/DEMO.md`), and the merge of `ripple-prototype` into `main`.
+- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`), the presenter names and the other team members' AI usage
+  in the deck, a live run of the local model, and the merge of `ripple-prototype` into `main`.
 - No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. Code in languages other than Python comes in through SARIF only.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.
