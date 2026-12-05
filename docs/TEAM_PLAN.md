@@ -101,6 +101,31 @@ and they own separate files, so merges stay clean. Give your AI tool `CLAUDE.md`
 Gemini seats: commit only the files you own (docs, artifacts). Never commit generated text you have not read.
 Do not paste bank-style secrets or teammates' personal data into any AI tool.
 
+### Prompt documents to send
+- Coder B (Opus): `docs/prompts/OPUS_CODER_B.md`
+- Planner (Fable): `docs/prompts/FABLE_PLANNER.md`
+- Coder A is the Claude Code session that built the prototype; its task order is below.
+- The Gemini seats use their rows above plus `docs/TEAM_GUIDE_STE.md`.
+
+### Coder A (Saksham + Claude Code): task order
+| Window (IST) | Task | Depends on |
+|---|---|---|
+| 17:30–19:00 | Support onboarding (answer questions, fix setup problems). D1: regression-test templates for logging and path traversal (PARTIAL → VERIFIED). | — |
+| 19:00–19:30 | Read the Fable improvement list; agree scope with the team; split new items between A and B by file ownership. | Fable D1 |
+| 19:30–23:00 | Build the agreed core items (for example E2: comparison view in the UI; E1: UI polish; F1 only if Fable says build). Review and merge Coder B's PRs into `ripple-prototype`. | Fable D1, Coder B PRs |
+| 22:00–01:00 | Fix core false positives that the evaluator (seat 4) reports; keep tests green. | Seat 4 results |
+| 01:00–02:30 | Feature freeze. Re-run `ripple eval --verify-fixes`; update numbers in `CLAUDE.md` and `docs/EVALUATION.md`; give final numbers to seats 3 and 5. | All merges |
+| 02:30–03:30 | Drive the demo for the video recording (seat 5 records). | — |
+| 04:00–04:30 | Merge `ripple-prototype` → `main`; Docker build, offline tests, app on 8080; run the GitHub self-check. | — |
+| 04:30–05:30 | Fix only what the self-check finds. Last push by 05:30. | — |
+
+### Coordination protocol (how we avoid duplicate work)
+1. **One owner per file** (tables above). To change someone else's file, send the owner the exact request in the team chat.
+2. **Interfaces:** `models.py` and the CLI flags belong to Coder A. Coder B asks for any new field or flag; Coder A adds it within 30 min.
+3. **Branches:** `coder-a/*`, `coder-b/*`, `planner/*`, `eval/*`, `story/*`. PRs go into `ripple-prototype`, and only Coder A merges. Only Coder A merges to `main`.
+4. **Status:** a one-line update in the team chat at each checkpoint (what is done, what blocks you).
+5. **Scope freeze at 19:00** on Fable's list. A new idea after 19:00 goes to Fable for keep/cut first.
+
 ## 4. Timeline
 
 | Time (IST) | Milestone |
