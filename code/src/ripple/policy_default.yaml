@@ -12,8 +12,15 @@ block_when:
 warn_when:
   - severity: [critical, high]
     change_status: [pre_existing_relevant, pre_existing_unrelated, baseline]
+  # caused by the change but below the block threshold (low confidence): a person decides, it is never a silent pass
+  - severity: [critical, high]
+    change_status: [newly_introduced, modified, exposed_by_change]
   - severity: [medium]
     change_status: [newly_introduced, modified, exposed_by_change]
+# Source files in a language Ripple has no rules for are never counted as analysed.
+# warn: the gate cannot be PASS while such files are in scope | block | ignore (they stay listed under coverage)
+on_unanalysed: warn
+unanalysed_ignore: [shell]
 # full-repository scans gate on actionable critical/high baseline findings only when this is true
 block_on_baseline: false
 exceptions:

@@ -22,8 +22,13 @@ def review_summary(scan: ScanResult) -> dict[str, Any]:
     checked += [f"scanner {name}: {state}" for name, state in sorted(c.scanners.items())]
 
     not_checked = []
-    if c.files_total > c.files_analysed:
-        not_checked.append(f"{c.files_total - c.files_analysed} file(s) were not analysed")
+    gaps = getattr(c, "not_analysed", {}) or {}
+    if gaps:
+        not_checked.append("no rules for " + ", ".join(f"{lang} ({n} file(s))" for lang, n in sorted(gaps.items()))
+                           + ": these files were not analysed")
+    outside = c.files_total - c.files_analysed - sum(gaps.values())
+    if outside > 0:
+        not_checked.append(f"{outside} file(s) outside the selected scope were not read in this run")
     if c.edges_unresolved:
         not_checked.append(f"{c.edges_unresolved} call(s) could not be resolved to code in this repository "
                            "(libraries, dynamic dispatch) and were not followed")
@@ -40,8 +45,9 @@ def review_summary(scan: ScanResult) -> dict[str, Any]:
     blocking = {b.split()[0] for b in scan.gate.blocking if b.strip()} if scan.gate else set()
     by_id = {f.id: f for f in scan.findings}
     needs_context = [f for f in scan.findings if f.actionability.verdict == "needs_context"]
-    confirm = [f for f in scan.findings if f.memory_matches and f.memory_matches[0].applicability == "applicable"]
-    revisit = [f for f in scan.findings if f.memory_matches and f.memory_matches[0].applicability != "applicable"]
+    # applicability is likely_applicable[...] or needs_review_<reason> (memory.py)
+    confirm = [f for f in scan.findings if f.memory_matches and f.memory_matches[0].applicability.startswith("likely_applicable")]
+    revisit = [f for f in scan.findings if f.memory_matches and not f.memory_matches[0].applicability.startswith("likely_applicable")]
     drift = [d for d in getattr(scan, "invalidated_decisions", []) or [] if d.effect == "suspended"]
 
     def where(f) -> str:
@@ -62,6 +68,9 @@ def review_summary(scan: ScanResult) -> dict[str, Any]:
     if confirm:
         actions.append({"who": "Reviewer", "what": f"Confirm {len(confirm)} earlier decision(s) still apply",
                         "items": [f"{f.memory_matches[0].decision_id} on {where(f)}" for f in confirm][:5]})
+    if gaps:
+        actions.append({"who": "AppSec reviewer", "what": "Run a scanner that covers " + ", ".join(sorted(gaps)) + " and import its SARIF",
+                        "items": (getattr(c, "not_analysed_files", []) or [])[:5]})
     if not actions:
         actions.append({"who": "Nobody", "what": "No action is required for this result", "items": []})
 

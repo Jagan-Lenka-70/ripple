@@ -25,7 +25,8 @@ from .classify import attack_surface, classify
 from .context import plan_context
 from .correlate import correlate
 from .diffmode import Diff, apply_diff, parse_diff, workdir
-from .index import RepoIndex
+from .catalog import CATALOG
+from .index import NO_RULES, RepoIndex
 from .memory import MemoryStore
 from .models import Coverage, Finding, ScanResult
 from .packs import load_packs
@@ -36,6 +37,7 @@ from .scanners.iac_rules import scan_iac
 from .scanners.python_rules import scan_python
 from .scanners.sca import scan_dependencies
 from .scoring import score
+from .standards import clauses
 from .validate import validate
 
 RULE_GROUPS = ["python-ast (sqli, cmdi, eval, deserialization, path, outbound-destination, logging, secrets, crypto, tls, debug)",
@@ -77,6 +79,9 @@ def _scan(index: RepoIndex, files: set[str] | None, opts: ScanOptions, errors: l
             findings += imported
     findings = correlate(findings)
     validate(findings, index)
+    standard = clauses(index)
+    for f in findings:
+        f.remediation.standard_ref = f.remediation.standard_ref or standard.get(CATALOG[f.rule_family].standard_topic)
     if opts.provenance:
         for f in findings:
             f.provenance = {**opts.provenance, "used_in_scoring": False}
@@ -89,10 +94,15 @@ def _coverage(index: RepoIndex, analysed: set[str] | None) -> Coverage:
         lang = cov.by_language.setdefault(info.language, {"files": 0, "loc": 0, "analysed": 0})
         lang["files"] += 1
         lang["loc"] += info.loc
-        if analysed is None or info.rel in analysed:
+        if analysed is not None and info.rel not in analysed:
+            continue
+        if info.language in NO_RULES:
+            cov.not_analysed[info.language] = cov.not_analysed.get(info.language, 0) + 1
+            cov.not_analysed_files.append(info.rel)
+        else:
             lang["analysed"] += 1
     cov.files_total = len(index.files)
-    cov.files_analysed = len(index.files) if analysed is None else len(analysed)
+    cov.files_analysed = (len(index.files) if analysed is None else len(analysed)) - sum(cov.not_analysed.values())
     cov.routes = len(index.routes)
     cov.routes_with_auth = sum(1 for r in index.routes if r.requires_auth)
     cov.edges_resolved, cov.edges_unresolved = index.edges_resolved, index.edges_unresolved
@@ -137,7 +147,7 @@ def full_scan(repo: Path, opts: ScanOptions | None = None) -> ScanResult:
     name = opts.repo_name or repo.resolve().name
     exceptions = _finish(findings, policy, memory, index, name)
     coverage.scanner_errors = errors
-    gate = evaluate(findings, policy, full_mode=True, errors=errors, exceptions=exceptions)
+    gate = evaluate(findings, policy, full_mode=True, errors=errors, exceptions=exceptions, not_analysed=coverage.not_analysed)
     result = ScanResult(scan_id=f"S-{uuid.uuid4().hex[:8]}", mode="full", repo=name, revision=tree_hash(index), started_at=started,
                         duration_ms=round((time.perf_counter() - t0) * 1000, 1), findings=findings, coverage=coverage, gate=gate)
     if memory is not None:
@@ -204,7 +214,7 @@ def diff_scan(base_dir: Path, *, patch_text: str | None = None, head_dir: Path |
     exceptions = _finish(findings, policy, memory, head, name, suspended)
     _link_context(findings, plan.items)
     coverage.scanner_errors = errors
-    gate = evaluate(findings, policy, full_mode=False, errors=errors, exceptions=exceptions)
+    gate = evaluate(findings, policy, full_mode=False, errors=errors, exceptions=exceptions, not_analysed=coverage.not_analysed)
     surface = attack_surface(base, head, diff, findings)
     plan.stats.planning_ms = plan.stats.planning_ms
     result = ScanResult(

@@ -274,7 +274,7 @@ def _deps_and_deploy(b: _Builder, diff: Diff, head: RepoIndex, routes: bool) -> 
     if routes or names & {"Dockerfile", "docker-compose.yml"} or any(n.endswith(".tf") for n in names):
         for rel, info in head.files.items():
             if info.language in {"dockerfile", "compose", "terraform"}:
-                b.add("iac", rel, 1, info.loc, "deploy", f"deployment definition ({info.language}): decides network exposure, i.e. CVSS attack vector", 3)
+                b.add("iac", rel, 1, info.loc, "deploy", f"deployment definition ({info.language}): a route was added or changed, so the exposure rules (published ports, open ingress, root) are re-run on it", 3)
     if names & GLOBAL_SURFACES:
         escalations.append("change touches a global surface (" + ", ".join(sorted(names & GLOBAL_SURFACES)) + "): every route is in scope for auth/config checks")
     return escalations

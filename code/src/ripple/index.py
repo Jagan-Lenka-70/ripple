@@ -27,7 +27,16 @@ LANGUAGE_BY_SUFFIX = {
     ".py": "python", ".tf": "terraform", ".toml": "toml", ".lock": "lockfile", ".yml": "yaml", ".yaml": "yaml",
     ".md": "docs", ".ini": "config", ".cfg": "config", ".json": "json", ".txt": "text", ".mako": "template",
     ".js": "javascript", ".ts": "typescript", ".java": "java", ".go": "go", ".sh": "shell", ".ps1": "shell",
+    ".jsx": "javascript", ".mjs": "javascript", ".tsx": "typescript", ".kt": "kotlin", ".cs": "csharp", ".rb": "ruby",
+    ".php": "php", ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".rs": "rust", ".scala": "scala", ".swift": "swift",
+    ".groovy": "groovy",
 }
+# Languages the inventory recognises but no rule reads. Files in them are reported as not analysed, never as covered.
+NO_RULES = {"javascript", "typescript", "java", "go", "kotlin", "csharp", "ruby", "php", "c", "cpp", "rust", "scala", "swift",
+            "groovy", "shell", "dependency-manifest"}
+# Dependency manifests of ecosystems the dependency scanner does not read.
+UNREAD_MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+                    "go.mod", "go.sum", "gemfile", "gemfile.lock", "cargo.toml", "cargo.lock", "composer.json", "composer.lock"}
 
 
 def language_of(path: Path) -> str:
@@ -38,6 +47,8 @@ def language_of(path: Path) -> str:
         return "compose"
     if name == "requirements.txt" or name.endswith("requirements.txt"):
         return "requirements"
+    if name in UNREAD_MANIFESTS or name.endswith(".csproj"):
+        return "dependency-manifest"
     return LANGUAGE_BY_SUFFIX.get(path.suffix.lower(), "other")
 
 

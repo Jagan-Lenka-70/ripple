@@ -37,7 +37,7 @@ def needs_judgement(f: dict[str, Any]) -> str | None:
     if f.get("actionability", {}).get("verdict") == "needs_context":
         return "needs deployment or design context"
     match = (f.get("memory_matches") or [None])[0]
-    if match and match.get("applicability") != "applicable":
+    if match and not str(match.get("applicability", "")).startswith("likely_applicable"):
         return f"earlier decision {match.get('decision_id')} is {match.get('applicability')}"
     if f.get("tools") == ["bandit"] and f.get("actionability", {}).get("verdict") == "likely_non_actionable":
         return "another scanner reports it and Ripple judged it not exploitable"

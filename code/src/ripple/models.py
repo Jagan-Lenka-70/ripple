@@ -144,7 +144,8 @@ class Verification(BaseModel):
 
 class Remediation(BaseModel):
     summary: str
-    standard_ref: str | None = None
+    standard_ref: str | None = None  # the clause of the repository's own secure coding standard, when one is found
+    verify_step: str | None = None  # outcome a reviewer can observe once the fix is in
     patch: str | None = None
     verification: Verification | None = None
 
@@ -164,6 +165,7 @@ class Finding(BaseModel):
     location: Location
     snippet: str
     message: str
+    impact: str | None = None  # what a caller gains; the subject comes from the finding's reachability
     severity: Severity
     confidence: Confidence
     exploitability: Exploitability = Field(default_factory=Exploitability)
@@ -246,6 +248,9 @@ class Coverage(BaseModel):
     scanners: dict[str, str] = Field(default_factory=dict)
     scanner_errors: list[str] = Field(default_factory=list)
     skipped_files: list[str] = Field(default_factory=list)
+    # source files and dependency manifests in scope that no rule can read: never counted as analysed
+    not_analysed: dict[str, int] = Field(default_factory=dict)
+    not_analysed_files: list[str] = Field(default_factory=list)
     unknown_decorators: list[str] = Field(default_factory=list)
     model_review: str = "not run (LLM_PROVIDER=none)"
 
