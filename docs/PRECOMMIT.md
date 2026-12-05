@@ -18,7 +18,7 @@ What happens on `git commit`:
 | Setting | Effect |
 |---|---|
 | `RIPPLE_PYTHON` | Interpreter that has Ripple installed (default `python`) |
-| `RIPPLE_ORG_PACK` | Organisation pack; defaults to `.ripple/org-pack.yaml` if present |
+| `RIPPLE_ORG_PACK` | Organisation pack; defaults to `.ripple/org.yaml` in the repository if present |
 | `RIPPLE_HOOK_MODE=warn` | Report only; never refuse the commit (for a team's first weeks) |
 | `git commit --no-verify` | Skip once, deliberately |
 

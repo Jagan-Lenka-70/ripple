@@ -122,7 +122,7 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 | Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
 
 We wrote the rules while studying Atlas, so these scores show fit to that repository, not accuracy on unseen
-code. The evaluation file also records runs on public repositories the team did not write.
+code. `code/test/test_generality.py` runs the same engine on a small application the rules never saw.
 
 ## Tech stack
 - **Frontend:** HTML, CSS and JavaScript served by the API; no framework and no build step.
@@ -160,7 +160,7 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   organisation's access controls.
 
 ## Known limitations
-- Data flow and the call graph are implemented for Python, with FastAPI and Flask conventions. Infrastructure
+- Data flow and the call graph are implemented for Python, with FastAPI conventions. Infrastructure
   checks cover Terraform, Dockerfile and compose. Other languages come in through imported SARIF.
 - Calls are resolved by name and import; dynamic dispatch and library internals are not followed. Each scan's
   coverage section states what was not analysed.

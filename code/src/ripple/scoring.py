@@ -13,7 +13,7 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
-from .catalog import CATALOG
+from .catalog import CATALOG, VERIFY, impact_for
 from .models import CHANGE_RELATED, ConfidenceFactor, Finding
 
 AV = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}
@@ -86,6 +86,8 @@ def score(f: Finding, policy: dict[str, Any], today: date | None = None) -> None
     f.severity.cvss_vector = vector
     f.severity.cvss_score = base
     f.severity.rationale = rationale
+    f.impact = impact_for(f.rule_family, exp.reachable, exp.authenticated)
+    f.remediation.verify_step = VERIFY.get(f.rule_family)
     _confidence(f)
     _priority(f, policy, today or date.today())
 

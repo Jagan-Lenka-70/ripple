@@ -5,14 +5,16 @@
 #
 # Settings (environment):
 #   RIPPLE_PYTHON     interpreter that has Ripple installed (default: python)
-#   RIPPLE_ORG_PACK   organisation pack; default .ripple/org-pack.yaml when that file exists
+#   RIPPLE_ORG_PACK   organisation pack; default .ripple/org.yaml in the repository (the file Ripple itself reads)
 #   RIPPLE_HOOK_MODE  block (default) or warn (report, never refuse the commit)
 # Skip once, deliberately: git commit --no-verify  (the pull-request check still applies)
 set -u
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ripple: not a git repository" >&2; exit 2; }
 PY="${RIPPLE_PYTHON:-python}"
 ORG="${RIPPLE_ORG_PACK:-}"
-[ -z "$ORG" ] && [ -f "$ROOT/.ripple/org-pack.yaml" ] && ORG="$ROOT/.ripple/org-pack.yaml"
+for candidate in "$ROOT/.ripple/org.yaml" "$ROOT/.ripple/org-pack.yaml"; do
+  [ -z "$ORG" ] && [ -f "$candidate" ] && ORG="$candidate"
+done
 
 if git -C "$ROOT" diff --cached --quiet; then
   exit 0                                     # nothing staged
@@ -40,8 +42,24 @@ print(f"Ripple staged-change check: {gate.get('verdict', 'n/a')}  ({d.get('durat
       f"{stats.get('files_in_scope', '?')}/{stats.get('files_total', '?')} files read)")
 if surface:
     print(f"  attack surface: {surface}")
+kinds = {}
+for c in d.get("context_items", []):
+    if c.get("kind") != "changed_hunk":
+        kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
+if kinds:
+    print("  unchanged code read: " + ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]))
+          + "  (reason for each: python -m ripple report --format md)")
+for reason in gate.get("reasons", []):
+    if "NOT analysed" in reason:
+        print(f"  not analysed: {reason}")
+by_id = {f["id"]: f for f in d.get("findings", [])}
 for b in gate.get("blocking", []):
     print(f"  BLOCKING  {b}")
+    f = by_id.get(b.split()[0], {})
+    if f.get("change_rationale"):
+        print(f"            why: {f['change_rationale']}")
+    if f.get("impact"):
+        print(f"            impact: {f['impact']}")
 for w in gate.get("warnings", [])[:5]:
     print(f"  warning   {w}")
 if gate.get("blocking"):

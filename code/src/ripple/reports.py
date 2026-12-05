@@ -29,6 +29,12 @@ STATUS_TITLE = {
 }
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 BADGE = {"PASS": "✅ PASS", "WARN": "⚠️ WARN", "BLOCK": "⛔ BLOCK"}
+KIND_LABEL = {
+    "enclosing_fn": "enclosing function", "caller": "caller", "callee": "callee", "auth": "authorisation", "sibling_route": "sibling route",
+    "api_contract": "API contract", "config": "configuration", "dependency": "dependency", "test": "test", "requirement_doc": "requirement",
+    "iac": "infrastructure", "guard_dependents": "code behind the same guard", "decision_anchor": "decision evidence",
+}
+CONTEXT_ROWS = 25
 
 
 def _sorted(fs: list[Finding]) -> list[Finding]:
@@ -82,9 +88,44 @@ def to_markdown(r: ScanResult, show_unrelated: bool = False) -> str:
         out.append(f"\n#### {STATUS_TITLE[status]}")
         for f in fs:
             out.extend(_finding_md(f))
+    out.extend(_context_md(r))
     out.append("\n---")
     out.append(_coverage_line(r))
     return "\n".join(out) + "\n"
+
+
+def _context_md(r: ScanResult) -> list[str]:
+    """Diff mode: the unchanged code that was read, and the reason for each item (problem statement, scenario B)."""
+    s = r.context_stats
+    if s is None:
+        return []
+    items = [c for c in r.context_items if c.kind != "changed_hunk"]
+    hunks = len(r.context_items) - len(items)
+    out = ["\n### Context read, and why",
+           f"Started from {hunks} changed hunk(s) in {len(r.changed_files)} file(s) and read {len(items)} unchanged item(s): "
+           f"{s.files_in_scope} of {s.files_total} files, {s.loc_in_scope} of {s.loc_total} lines (scope `{s.scope_mode}`)."]
+    if items:
+        items.sort(key=lambda c: (not c.used_by_findings, c.depth))
+        out += ["", "| Unchanged code | Kind | Why it was read | Used by |", "|---|---|---|---|"]
+        for c in items[:CONTEXT_ROWS]:
+            where = f"`{c.file}:{c.start_line}`" + (f" `{c.symbol}`" if c.symbol else "")
+            why = c.rationale.replace("|", "/")
+            out.append(f"| {where} | {KIND_LABEL.get(c.kind, c.kind)} | {why} | {', '.join(c.used_by_findings) or '-'} |")
+        if len(items) > CONTEXT_ROWS:
+            out.append(f"\n{len(items) - CONTEXT_ROWS} more item(s) are in the JSON report (`context_items`).")
+    if r.pruned:
+        out.append(f"\nLeft out to stay inside the budget: {len(r.pruned)} item(s), for example "
+                   + "; ".join(f"`{p.file}` ({p.reason})" for p in r.pruned[:3]) + ".")
+    out.extend(f"\nScope note: {e}" for e in s.escalations)
+    return out
+
+
+def _conf(f: Finding) -> str:
+    """A non-actionable observation is reported with the confidence in that verdict, as the organisers' examples do."""
+    if f.actionability.verdict == "likely_non_actionable":
+        grounded = bool(f.actionability.assumptions) or any(e.kind in {"sanitizer", "pack", "config", "dependency", "auth"} for e in f.evidence)
+        return f"confidence in this verdict {'high' if grounded else 'medium'}"
+    return f"confidence {f.confidence.level} ({f.confidence.score:.2f})"
 
 
 def _finding_md(f: Finding) -> list[str]:
@@ -92,7 +133,7 @@ def _finding_md(f: Finding) -> list[str]:
     nc = " · _needs context_" if f.actionability.verdict == "needs_context" else ""
     lines = [f"\n**{f.id} · {_sev(f)} · {f.priority} · {f.vuln_type}**{na}{nc}  ",
              f"`{f.location.file}:{f.location.start_line}` in `{f.location.symbol or '<module>'}` · {f.cwe or ''} {f.owasp_2025 or ''} · "
-             f"confidence {f.confidence.level} ({f.confidence.score:.2f}) · tools: {', '.join(f.tools)}  "]
+             f"{_conf(f)} · tools: {', '.join(f.tools)}  "]
     if f.caused_by:
         lines.append("Caused by: " + "; ".join(f"`{c.file}:{c.line}` {c.fact}" for c in f.caused_by[:3]) + "  ")
     if f.change_rationale:
@@ -110,9 +151,21 @@ def _finding_md(f: Finding) -> list[str]:
     if fixes:
         p = fixes[0]
         lines.append(f"📚 Precedent {p.id} ({p.system}): {p.fix_summary}{' (verified)' if p.verified else ''}  ")
-    lines.append(f"Fix: {f.remediation.summary}" + (f" ({f.remediation.standard_ref})" if f.remediation.standard_ref else ""))
+    live = f.actionability.verdict != "likely_non_actionable" and f.change_status != ChangeStatus.RESOLVED
+    if f.impact and live:
+        lines.append(f"Impact: {f.impact}  ")
+    lines.append(f"Fix: {f.remediation.summary}")
     if f.sla_due and f.actionability.verdict == "actionable" and f.change_status != ChangeStatus.RESOLVED:
         lines[-1] += f" · due {f.sla_due.isoformat()}"
+    lines[-1] += "  "
+    if f.remediation.standard_ref and live:
+        lines.append(f"Standard: {f.remediation.standard_ref}  ")
+    if f.remediation.verify_step and live:
+        lines.append(f"Verify: {f.remediation.verify_step}  ")
+    evidence = [e for e in f.evidence if e.detail][:4]
+    if evidence:
+        lines.append("Evidence:")
+        lines += [f"- `{e.file}:{e.line}` {e.detail}" if e.file and e.line else f"- {e.detail}" for e in evidence]
     return lines
 
 
@@ -120,6 +173,8 @@ def _coverage_line(r: ScanResult) -> str:
     c = r.coverage
     parts = [f"Coverage: {c.files_analysed}/{c.files_total} files", f"{c.routes} routes ({c.routes_with_auth} with auth)",
              f"call edges {c.edges_resolved} resolved / {c.edges_unresolved} unresolved"]
+    if c.not_analysed:
+        parts.insert(1, "⚠️ not analysed (no rules): " + ", ".join(f"{lang} {n}" for lang, n in sorted(c.not_analysed.items())))
     if r.context_stats:
         s = r.context_stats
         parts.append(f"context {s.items} items, {s.files_in_scope}/{s.files_total} files, {s.loc_in_scope}/{s.loc_total} LOC (scope `{s.scope_mode}`)")
@@ -159,6 +214,7 @@ def to_sarif(r: ScanResult) -> dict:
                 "change_status": f.change_status.value, "actionability": f.actionability.verdict, "disposition": f.disposition,
                 "confidence": f.confidence.level, "priority": f.priority, "cvss_vector": f.severity.cvss_vector,
                 "caused_by": [c.model_dump() for c in f.caused_by], "tools": f.tools,
+                "impact": f.impact, "verify": f.remediation.verify_step, "standard": f.remediation.standard_ref,
             },
         }
         if f.actionability.verdict == "likely_non_actionable":
@@ -210,8 +266,9 @@ def to_assessment(r: ScanResult, reviewer: str = "Ripple (automated; engineer to
             "",
             "3. Classification",
             f"   - Category and standard mapping: {f.vuln_type}; {f.cwe or '-'}; {f.owasp_2025 or '-'}; " + "; ".join(f.compliance),
+            f"   - Rule or policy basis: {f.remediation.standard_ref or 'no secure coding standard document found in this repository'}",
             f"   - Severity: [inference] {_sev(f)} {f.severity.cvss_vector or ''}",
-            f"   - Confidence: [inference] {f.confidence.level} ({f.confidence.score:.2f}) — " + "; ".join(x.name for x in f.confidence.factors[:5]),
+            f"   - Confidence: [inference] {_conf(f)} — " + "; ".join(x.name for x in f.confidence.factors[:5]),
             f"   - Disposition: {f.disposition}   (change status: {f.status_label})",
             "",
             "4. Evidence",
@@ -223,8 +280,10 @@ def to_assessment(r: ScanResult, reviewer: str = "Ripple (automated; engineer to
             "",
             "5. Impact and recommendation",
             "   - Affected asset or boundary: " + (", ".join(f.exploitability.entry_points[:2]) or f.location.file),
+            f"   - Impact: [inference] {f.impact or '-'}",
             f"   - Proposed engineering outcome: {f.remediation.summary}",
-            "   - Verification step: rescan + repository tests + generated regression test (`ripple fix --verify`)",
+            f"   - Verification step: {f.remediation.verify_step or 'the finding is gone on rescan'} "
+            "Proof: `ripple fix --verify` (rescan, repository tests, generated regression test)",
             "   - Engineer confirmation needed: " + (f.actionability.confirmation_question or "no"),
             "```",
             "",

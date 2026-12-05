@@ -115,3 +115,63 @@ CWE_FAMILY = {
     "CWE-259": "hardcoded_secret", "CWE-306": "missing_auth", "CWE-327": "weak_hash", "CWE-328": "weak_hash",
     "CWE-295": "tls_verify_off", "CWE-489": "debug_enabled", "CWE-732": "iac_wildcard_policy",
 }
+
+# What a caller gains. "{who}" is filled from the finding's reachability (see impact_for).
+IMPACT: dict[str, str] = {
+    "sqli": "{who} could read or change rows the statement was never meant to touch.",
+    "cmdi": "{who} could run operating-system commands as the service account.",
+    "code_injection": "{who} could run code inside the service process.",
+    "deserialization": "{who} could run code in the service by sending crafted serialised data.",
+    "path_traversal": "{who} could read files outside the storage root.",
+    "ssrf": "{who} could make the service call a destination they choose, including internal addresses.",
+    "sensitive_logging": "Credentials or session values reach the logs, where anyone with log access can reuse them.",
+    "error_echo": "Rejected input, which can include a secret a caller mistyped, is copied to logs and responses.",
+    "hardcoded_secret": "Anyone who can read the source or the image holds a working credential, and it cannot be rotated without a release.",
+    "missing_auth": "An anonymous caller could use this business operation and see the data it returns.",
+    "probe_exposure": "If the gateway routes this probe publicly, an anonymous caller learns service and dependency state.",
+    "weak_hash": "Values protected by this hash can be forged or recovered with modest effort.",
+    "tls_verify_off": "A party on the network path could read or alter this connection without detection.",
+    "debug_enabled": "Debug output can disclose stack traces and settings to callers.",
+    "iac_wildcard_policy": "A compromised workload could act on every resource the wildcard covers.",
+    "iac_open_ingress": "The service is reachable from any internet address, not only from the gateway.",
+    "container_root": "A flaw in the service gives the attacker root inside the container.",
+    "container_no_healthcheck": "The orchestrator cannot tell that the process has failed.",
+    "container_build_break": "The image cannot be built as written.",
+    "compose_all_interfaces": "The port is reachable from every network the host is attached to.",
+    "vulnerable_dependency": "The deployed image keeps a component with a published advisory until the version changes.",
+    "dependency_not_installed": "None: the package is named but is not in the resolved environment.",
+    "external": "See the reporting tool's description of this rule.",
+}
+
+# The outcome that shows the fix worked (the organisers' report checklist asks for an outcome-oriented step).
+VERIFY: dict[str, str] = {
+    "sqli": "A request carrying a quote or an OR clause in this value returns the same result as a harmless value, and the statement holds only bound parameters.",
+    "cmdi": "Input containing shell metacharacters is passed as one literal argument and no extra command runs.",
+    "code_injection": "Input containing an expression is treated as data and is not evaluated.",
+    "deserialization": "A crafted serialised payload is rejected and no object is built from it.",
+    "path_traversal": "A name containing ../ is rejected, and nothing outside the storage root is read.",
+    "ssrf": "A destination outside the approved list is refused before any connection is made.",
+    "sensitive_logging": "A request with an Authorization header produces a log entry without the header value.",
+    "error_echo": "A rejected request's response and log entry name the field and the error type, not the submitted value.",
+    "hardcoded_secret": "The value is absent from the source and the image, the service starts from managed configuration, and the old value is rotated.",
+    "missing_auth": "An anonymous request to the route receives 401.",
+    "probe_exposure": "The probe does not answer from outside the internal network, or the gateway owner confirms it is not routed.",
+    "weak_hash": "The code path uses SHA-256 or stronger (a password KDF for passwords), and stored values are migrated.",
+    "tls_verify_off": "A connection to a host with an untrusted certificate fails.",
+    "debug_enabled": "With default configuration the service starts with debug off.",
+    "iac_wildcard_policy": "The policy lists specific actions and resources, and the workload's tests still pass.",
+    "iac_open_ingress": "A connection from outside the allowed ranges is refused.",
+    "container_root": "The running container reports a non-root user id.",
+    "container_no_healthcheck": "The orchestrator reports the container healthy, and restarts it when the process stops.",
+    "container_build_break": "The image builds from a clean checkout.",
+    "compose_all_interfaces": "The port answers on 127.0.0.1 only.",
+    "vulnerable_dependency": "The rebuilt image's inventory shows the fixed version and the test suite passes.",
+    "dependency_not_installed": "The resolved environment inventory does not list the package.",
+    "external": "The reporting tool no longer reports the result.",
+}
+
+
+def impact_for(family: str, reachable: bool | None, authenticated: bool | None) -> str:
+    who = ("An unauthenticated caller" if reachable and authenticated is False
+           else "An authenticated caller" if reachable else "A caller who reaches this code")
+    return IMPACT.get(family, IMPACT["external"]).format(who=who)
