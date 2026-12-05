@@ -305,3 +305,68 @@ def test_only_an_explicit_empty_security_list_makes_a_contract_route_public(tmp_
     global_spec = OPENAPI_SPEC.replace("    paths:", "    security: [{bearerAuth: []}]\n    paths:", 1)
     result = _scan(tmp_path / "g", {"spec/openapi3.yml": global_spec, "views/__init__.py": "", "views/books.py": OPENAPI_VIEWS})
     assert (result.coverage.routes, result.coverage.routes_with_auth) == (4, 4)   # remove_book inherits the global scheme
+
+
+# Found with a held-out corpus written after the rules (docs/EXTERNAL_EVAL.md, "Held-out corpus").
+def test_flask_style_outbound_call_to_a_url_from_the_request(tmp_path: Path) -> None:
+    r = _scan(tmp_path, {"app.py": '''
+        import requests
+        from flask import Flask, request
+        app = Flask(__name__)
+        PARTNERS = {"lab": "https://lab.example"}
+
+        @app.route("/fetch")
+        def fetch():
+            url = request.args["url"]
+            return requests.get(url, timeout=5).text
+
+        @app.route("/partner")
+        def partner():
+            return requests.get(PARTNERS[request.args["p"]], timeout=5).text
+    '''})
+    hits = [f.location.symbol for f in r.findings if f.rule_family == "ssrf"]
+    assert hits == ["fetch"]
+
+
+def test_request_text_marked_safe_is_cross_site_scripting(tmp_path: Path) -> None:
+    r = _scan(tmp_path, {"views.py": '''
+        from django.http import HttpResponse
+        from django.utils.safestring import mark_safe
+
+        def banner(request):
+            return HttpResponse(mark_safe("<div>" + request.GET["msg"] + "</div>"))
+
+        def static_banner(request):
+            return HttpResponse(mark_safe("<div>Welcome</div>"))
+    '''})
+    assert [f.location.symbol for f in r.findings if f.rule_family == "xss"] == ["banner"]
+
+
+def test_path_used_by_a_copy_and_an_inline_pathlib_read(tmp_path: Path) -> None:
+    r = _scan(tmp_path, {"files.py": '''
+        import os
+        import shutil
+        from pathlib import Path
+        MEDIA = Path("/srv/media")
+
+        def export_to(base, name):
+            target = os.path.join(base, name)
+            shutil.copy("ledger.db", target)
+
+        def image(name):
+            return (MEDIA / name).read_bytes()
+    '''})
+    assert sorted(f.location.symbol for f in r.findings if f.rule_family == "path_traversal") == ["export_to", "image"]
+
+
+def test_names_that_end_in_key_or_token_but_hold_no_credential(tmp_path: Path) -> None:
+    r = _scan(tmp_path, {"consts.py": '''
+        import re
+        from typing import Final, Literal, Union
+        ROUTE_CONTEXT_KEY = "effective_route_context"
+        _QUOTED_KEY = re.compile(r"'([^']+)'")
+        _AM_KEY = Union[int, str, "CacheConst"]
+        _RELATIONSHIP_TOKEN: Final[Literal["relationship"]] = "relationship"
+        API_TOKEN = "tok_4f9a8b7c6d5e4f3a"
+    '''})
+    assert [f.location.symbol for f in r.findings if f.rule_family == "hardcoded_secret"] == ["API_TOKEN"]

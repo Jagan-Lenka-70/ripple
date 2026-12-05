@@ -14,7 +14,7 @@ from .models import EvidenceItem, Finding
 from .scanners.python_rules import _param_deps
 
 ROUTE_FAMILIES = {"missing_auth", "missing_authz", "probe_exposure"}
-CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf"}
+CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "xss"}
 # Evidence text when no path is found. Reachability is then UNKNOWN, not "unreachable": the call graph is name-based.
 NO_PATH_FOUND = "Reachability not determined: no call path from an HTTP entry point to"
 

@@ -19,7 +19,10 @@ from ..models import EvidenceItem, Finding
 SQL_WORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|WHERE|ORDER BY|FROM|JOIN|VALUES)\b", re.I)
 PATH_READS = {"read_text", "read_bytes", "open", "write_text", "write_bytes", "unlink", "send_file", "FileResponse"}
 DOTTED_NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)+")
+IDENT_WORD = re.compile(r"_?[a-z]+(_[a-z]+)+")  # snake_case words with no digits
 PATH_CALLS = {"open", "send_file", "FileResponse", "send_from_directory"}
+# File operations whose every path argument matters (source or destination).
+FILE_OPS = {"shutil.copy", "shutil.copy2", "shutil.copyfile", "shutil.move", "shutil.rmtree", "os.remove", "os.unlink", "os.rename", "os.replace"}
 URL_PARAM = re.compile(r"(?i)(url|uri|target|callback|webhook|endpoint|destination)")
 HTTP_PREFIXES = ("requests.", "httpx.", "urllib.request", "urlopen", "aiohttp.", "http.client", "session.post", "client.post", "client.get")
 
@@ -483,8 +486,15 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
         callee = full.split(".")[-1]
         if isinstance(node.func, ast.Attribute) and node.func.attr in PATH_READS and isinstance(node.func.value, ast.Name):
             target = node.func.value.id
+        elif isinstance(node.func, ast.Attribute) and node.func.attr in PATH_READS and isinstance(node.func.value, ast.BinOp) and isinstance(node.func.value.op, ast.Div):
+            tainted = taint(node.func.value.right)  # (ROOT / name).read_bytes(), built in place
+            if tainted:
+                target = f"<inline:{node.lineno}>"
+                built[target] = (node.lineno, tainted)
         elif (_call_name(node.func) or "") in {"open", "send_file", "FileResponse"} and node.args and isinstance(node.args[0], ast.Name):
             target = node.args[0].id
+        elif full in FILE_OPS:
+            target = next((a.id for a in node.args if isinstance(a, ast.Name) and a.id in built), None)
         elif (callee in file_calls or any(full == n or full.endswith("." + n) for n in file_calls if "." in n)) and node.args and _is_path_build(node.args[0]):
             # the path is built in place: open(ROOT + name), send_file("/srv/files/" + request.args["name"])
             tainted = taint(node.args[0])
@@ -521,7 +531,10 @@ def _contained_sibling(index: RepoIndex, fn: FunctionInfo) -> FunctionInfo | Non
 # ---------------------------------------------------------------- outbound destination
 def _rule_url_destination(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Finding]:
     url_params = [p.name for p in fn.params if URL_PARAM.search(p.name)]
-    if not url_params or index.packs.is_destination_policy(fn.qualname):
+    if index.packs.is_destination_policy(fn.qualname):
+        return
+    if not url_params:
+        yield from _request_destination(index, info, fn)
         return
     nodes = _walk_own(fn.node)
     parsed_vars = set()
@@ -565,6 +578,33 @@ def _rule_url_destination(index: RepoIndex, info: FileInfo, fn: FunctionInfo) ->
     yield f
 
 
+def _request_destination(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Finding]:
+    """An outbound call whose destination comes from the framework request object (Flask/Django globals)."""
+    deps = _param_deps(fn)
+    if "request" not in deps:
+        return
+    clients = HTTP_PREFIXES + tuple(index.packs.python.get("http_client_calls", []))
+    for node in _walk_own(fn.node):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node.func) or ""
+        if not (name.startswith(clients) or name in {"urlopen"}):
+            continue
+        dest = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "url"), None)
+        if dest is None or (isinstance(dest, ast.Subscript) and isinstance(dest.value, ast.Name) and dest.value.id not in deps):
+            continue  # a lookup in a fixed table (PARTNERS[name]) is an allow-list
+        names = [n.id for n in ast.walk(dest) if isinstance(n, ast.Name)]
+        if not any("request" in deps.get(n, set()) for n in names):
+            continue
+        detail = f"{name}() sends to a destination taken from the request, with no approved-destination check"
+        yield make_finding(
+            family="ssrf", rule_id="RIPPLE-PY-URL-DESTINATION", file=info.rel, start=node.lineno, end=node.end_lineno, symbol=fn.short,
+            snippet=index.line(info.rel, node.lineno), message=f"{fn.short}() calls a destination the caller chooses",
+            evidence=[EvidenceItem(kind="code", file=info.rel, line=node.lineno, detail=detail, code=index.line(info.rel, node.lineno))],
+            sink_api=name, tainted_params=["request"],
+        )
+
+
 # ---------------------------------------------------------------- generic call rules
 def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Finding]:
     py = index.packs.python
@@ -590,6 +630,11 @@ def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[
             family, detail = "deserialization", f"{name}() deserialises untrusted bytes"
         elif name == "yaml.load" and "Safe" not in ast.unparse(kw.get("Loader", ast.Constant(""))):
             family, detail = "deserialization", "yaml.load() without SafeLoader"
+        elif name.split(".")[-1] in {"mark_safe", "Markup"} and first_dynamic:
+            deps = deps if deps is not None else _param_deps(fn)
+            origin = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
+            if origin:
+                family, detail = "xss", f"{name}() marks text built from {_origin_text(origin, fn)} as safe HTML, so it is not escaped"
         elif name.split(".")[-1] in templates and first_dynamic:
             deps = deps if deps is not None else _param_deps(fn)
             origin = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
@@ -636,8 +681,17 @@ def _module_secrets(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
                 shortest = 4                                            # a named configuration key: a short value is still the key
             if not isinstance(t, ast.Name) or not pattern.search(t.id) or exclude.search(t.id):
                 continue
-            literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= shortest and " " not in n.value
-                        and not DOTTED_NAME.fullmatch(n.value)]   # a dotted module path is a setting, not a credential
+            v = node.value
+            # Only a literal, a table of literals or an environment default can hold a credential;
+            # re.compile(...), Union[...] and Literal["..."] annotations are code, not values.
+            if not (isinstance(v, (ast.Constant, ast.Dict, ast.JoinedStr))
+                    or (isinstance(v, ast.Call) and (_call_name(v.func) or "").endswith(("getenv", "environ.get", ".get")))):
+                continue
+            if isinstance(node, ast.AnnAssign) and "Literal" in ast.unparse(node.annotation):
+                continue
+            literals = [n.value for n in ast.walk(v) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= shortest and " " not in n.value
+                        and not DOTTED_NAME.fullmatch(n.value)   # a dotted module path is a setting, not a credential
+                        and not (shortest == 8 and IDENT_WORD.fullmatch(n.value))]   # "form_limits": a lookup key's name, not a secret
             if not literals:
                 continue
             table = isinstance(node.value, ast.Dict)

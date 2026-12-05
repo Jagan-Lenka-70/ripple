@@ -226,7 +226,7 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - The VS Code extension was run loaded from source (a packaged `.vsix` is included and installs, but we did not
   get a window running from the installed copy), reacts when the staged change is updated (not on each keystroke),
   and was run on one VS Code version on macOS ([`docs/IDE.md`](docs/IDE.md)).
-- There is no rule for cross-site scripting, XML external entities, CSRF, mass assignment, rate limits or
+- Cross-site scripting is found only where request text is wrapped in `mark_safe()`/`Markup()`. There is no rule for XML external entities, CSRF, mass assignment, rate limits or
   business-logic errors. Missing authorisation is reported only where neighbouring handlers show a convention.
 - On public teaching applications about one finding in eight was false or debatable after our fixes, and recall
   was not measured ([`docs/EXTERNAL_EVAL.md`](docs/EXTERNAL_EVAL.md)).
@@ -246,7 +246,7 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 
 ## Future enhancements
 - Full data flow for JavaScript, TypeScript, Java, Go and C#. Verified fixes for those languages.
-- Rules for cross-site scripting, XML external entities, CSRF, mass assignment and missing rate limits.
+- Rules for template cross-site scripting, XML external entities, CSRF, mass assignment and missing rate limits.
 - A full advisory feed in place of the 12-advisory snapshot.
 - `learn` for input sources, sanitisers and new route styles, not only sinks and guards.
 - The VS Code extension packaged for the Marketplace, and a check on save for the unstaged change.

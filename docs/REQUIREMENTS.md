@@ -97,5 +97,5 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 
 - The labels behind the Atlas numbers are our own, and the rules were written while studying Atlas.
   `docs/EXTERNAL_EVAL.md` reports the runs on public code, including a first run where 24% of findings were true.
-- There is no rule for cross-site scripting, XML external entities, CSRF, mass assignment, rate limits or
+- Cross-site scripting is found only where request text is wrapped in `mark_safe()`/`Markup()`. There is no rule for XML external entities, CSRF, mass assignment, rate limits or
   business-logic errors (`README.md`, "Known limitations").

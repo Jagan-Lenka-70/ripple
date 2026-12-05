@@ -83,7 +83,7 @@ Problem owners: Infrastructure Engineering & Architecture, Cloud Platform Engine
   gate and is held at release by the old catalog-search SQL injection until Ripple's verified fix is applied.
 
 ### 2.9 Prove fixes; never apply them
-- Fix templates for SQLi, missing auth, sensitive logging and path traversal.
+- Fix templates for SQLi, missing auth, sensitive logging and path traversal, plus one-line fixes for TLS verification, debug mode, MD5/SHA-1, `yaml.load` and a switched-off token signature check.
 - Each fix is applied to a **copy**, then: rescan, the repo's own tests with coverage, and a generated regression test that must fail before and pass after. Result: VERIFIED, PARTIAL or FAILED.
 - Measured: 5/5 VERIFIED.
 - Ripple never commits, merges or deploys.
@@ -119,6 +119,6 @@ Problem owners: Infrastructure Engineering & Architecture, Cloud Platform Engine
 - **Accuracy is measured on Atlas, which we studied while writing the rules.** On four public repositories it had never seen, the first run was 24% true (20 of 84 findings); after general fixes 87% (26 of 30). A holdout repository scanned with the code frozen gave 0 findings and 3 misses. Details and limits: `docs/EXTERNAL_EVAL.md`.
 - Code rules cover Python (FastAPI, Starlette, Flask, Django, OpenAPI-bound handlers). Dependency manifests are read for pip, Maven, Gradle and npm. JavaScript, TypeScript, Java, Go and C# have statement rules with routes, guards and callers one call deep. Code in other languages comes in through SARIF import only.
 - Call resolution is static and conservative: dynamic dispatch and heavy metaprogramming become "unresolved" edges (reported in coverage), not guesses.
-- Fix templates exist for four classes. Other findings get guidance, not a patch.
+- Fix templates exist for nine classes. Command injection, SSRF, secrets, code injection and XSS get guidance, not a patch: a correct fix depends on intent (which hosts, which commands), so a person or an AI agent writes it and `fix --candidate` proves it.
 - The advisory snapshot is offline and dated. In production it would be refreshed in the image build.
 - No LLM layer (by decision 2.1).

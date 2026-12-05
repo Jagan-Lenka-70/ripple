@@ -18,7 +18,7 @@ from .diffmode import Diff
 from .index import RepoIndex
 from .models import AttackSurface, Cause, ChangeStatus, Finding
 
-CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf"}
+CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "xss"}
 
 
 def classify(

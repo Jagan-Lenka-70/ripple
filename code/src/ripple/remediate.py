@@ -44,7 +44,8 @@ class NoTemplate(Exception):
 # ---------------------------------------------------------------------- templates
 def propose_fix(finding: Finding, repo: Path, org_pack: str | None = None) -> Fix:
     index = RepoIndex(repo, load_packs(repo, org_pack))
-    makers = {"sqli": _fix_sqli, "missing_auth": _fix_missing_auth, "sensitive_logging": _fix_logging, "path_traversal": _fix_path}
+    makers = {"sqli": _fix_sqli, "missing_auth": _fix_missing_auth, "sensitive_logging": _fix_logging, "path_traversal": _fix_path,
+              **{fam: _fix_one_line for fam in ONE_LINE}}
     if finding.rule_family not in makers:
         raise NoTemplate(f"no deterministic template for {finding.rule_family}; follow the guidance: {finding.remediation.summary}")
     return makers[finding.rule_family](finding, index)
@@ -193,13 +194,28 @@ def _fix_missing_auth(f: Finding, index: RepoIndex) -> Fix:
     siblings = [r for r in index.routes if r.router_var == route.router_var and r.file == route.file and r.requires_auth and r is not route]
     if not siblings:
         raise NoTemplate("no authenticated sibling route to copy the guard from")
-    guard = next(p for p in siblings[0].params if p.dependency and index.packs.auth_guard_for(p.dependency))
+    deps = [p for p in siblings[0].params if p.dependency]
+    shared = [p for p in deps if all(any(q.dependency == p.dependency for q in r.params) for r in siblings)]
+    # a known guard first; otherwise the dependency every authenticated sibling uses (user=Depends(me), me -> OAuth2 scheme)
+    guard = next((p for p in deps if index.packs.auth_guard_for(p.dependency)), None) or next(iter(shared), None)
+    if guard is None:
+        raise NoTemplate("the sibling routes' guard could not be identified")
     text = index.files[route.file].text
     lines = text.splitlines(keepends=True)
     sig_line = next(i for i in range(fn.start - 1, fn.end) if f"def {fn.name}(" in lines[i])
     session = next((p for p in fn.params if p.dependency and "session" in p.dependency.lower()), None)
     anchor = f"{session.name}: {session.annotation}, " if session else f"def {fn.name}("
     insert = f"{guard.name}: {guard.annotation}, "
+    if not guard.annotation:
+        # user=Depends(current_user): a parameter with a default goes last
+        dep = f"{guard.name}=Depends({guard.dependency})"
+        new, n = re.subn(r"\((.*)\)(\s*(->[^:]*)?):", lambda m: f"({m.group(1)}{', ' if m.group(1).strip() else ''}{dep}){m.group(2)}:", lines[sig_line], count=1)
+        if not n:
+            raise NoTemplate("route signature spans several lines")
+        lines[sig_line] = new
+        test = _regression_test_auth(f, route, index)
+        return Fix(patch=_udiff(route.file, text, "".join(lines)), summary=f"Require `{dep}` on {route.key}, as its sibling routes do",
+                   regression_test=test[1] if test else None, regression_path=test[0] if test else None)
     if session and anchor in lines[sig_line]:
         lines[sig_line] = lines[sig_line].replace(anchor, anchor + insert, 1)
     else:
@@ -223,6 +239,32 @@ def _fix_logging(f: Finding, index: RepoIndex) -> Fix:
     reg = _regression_test_logging(f, index)
     return Fix(patch=_udiff(rel, text, new_text), summary="Log an allow-list of operational headers only (no Authorization, Cookie or caller metadata)",
                regression_test=reg[1] if reg else None, regression_path=reg[0] if reg else None)
+
+
+# Mechanical one-line fixes: (pattern, replacement, summary). Proven like any fix: rescan + the repository's tests.
+ONE_LINE: dict[str, list[tuple[str, str, str]]] = {
+    "tls_verify_off": [(r"\bverify\s*=\s*False\b", "verify=True", "Turn certificate verification back on (verify=True)")],
+    "debug_enabled": [(r"\bdebug\s*=\s*True\b", "debug=False", "Start the server with debug off"),
+                      (r"^(\s*DEBUG\s*=\s*)True\b", r"\1False", "Ship with DEBUG off")],
+    "weak_hash": [(r"\bhashlib\.(md5|sha1)\(", "hashlib.sha256(",
+                   "Use SHA-256 (use a password KDF such as hashlib.scrypt for passwords; re-hash stored values)")],
+    "deserialization": [(r"\byaml\.load\(([^,()]+?)(?:,\s*Loader\s*=\s*[\w.]+)?\)", r"yaml.safe_load(\1)", "Parse YAML with yaml.safe_load")],
+    "signature_check_off": [(r"([\"']verify_signature[\"']\s*:\s*)False", r"\1True", "Verify the token signature"),
+                            (r"\bverify\s*=\s*False\b", "verify=True", "Verify the token signature")],
+}
+
+
+def _fix_one_line(f: Finding, index: RepoIndex) -> Fix:
+    rel = f.location.file
+    text = index.files[rel].text
+    lines = text.splitlines(keepends=True)
+    for n in range(f.location.start_line - 1, min(len(lines), (f.location.end_line or f.location.start_line))):
+        for pattern, repl, summary in ONE_LINE[f.rule_family]:
+            new, count = re.subn(pattern, repl, lines[n], count=1)
+            if count:
+                lines[n] = new
+                return Fix(patch=_udiff(rel, text, "".join(lines)), summary=summary, regression_test=None, regression_path=None)
+    raise NoTemplate(f"{f.rule_family} statement shape not recognised; follow the guidance: {f.remediation.summary}")
 
 
 def _fix_path(f: Finding, index: RepoIndex) -> Fix:

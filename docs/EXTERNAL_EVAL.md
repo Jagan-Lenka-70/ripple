@@ -107,15 +107,50 @@ authorisation, mass assignment, user and password enumeration, regular-expressio
 rate limits. The missing-authorisation rule needs three or more handlers on a resource of which most call the
 same access check; VAmPI has no such convention to compare against.
 
+## Held-out corpus (6 Dec 2026)
+
+Two labelled sets written for this test, in styles Ripple's rules were not written against. Each vulnerable line
+carries a `VULN:<type>` label and each safe twin (bound query, argument list, `secure_filename`, `safe_load`,
+`usedforsecurity=False`, a fixed lookup table) carries `SAFE:<type>`.
+
+| Set | Apps | Labelled weaknesses | First run, rules untouched | After the general fixes below | Safe lines flagged |
+|---|---|---|---|---|---|
+| A | Flask, FastAPI with routers, Django views + settings, a helper chain across files, Express | 30 | 27 found (90%) | 30 (100%) | 0 of 10 |
+| B, written after the fixes and not tuned | aiohttp + psycopg2, Tornado, FastAPI with OAuth2 | 12 | 11 found (92%) | 12 (100%) | 0 of 4 |
+
+What the misses were, and the general fix (each has a regression test in `test_unseen_code.py`):
+
+- An outbound call to a URL taken from Flask's or Django's `request` was only seen when the URL was a function
+  parameter (FastAPI style). Now any HTTP client call whose destination comes from the request is reported; a
+  lookup in a fixed table (`PARTNERS[name]`) is treated as an allow-list.
+- `mark_safe()` / `Markup()` around request text: new cross-site scripting rule (CWE-79).
+- A path built from a parameter and used by `shutil.copy`, `os.remove` and similar, or read in place as
+  `(ROOT / name).read_bytes()`.
+
+Fix generation on the same sets: automatic fixes covered 2 of 25 findings in set A. After adding one-line fixes
+for `verify=False`, `debug=True`, `DEBUG = True`, MD5/SHA-1, `yaml.load` and a switched-off token signature check, and
+teaching the missing-auth fix the `user=Depends(...)` style (it had produced invalid code there), it covers 9 of 25.
+Every fix still goes through the same rescan + tests check; these apps have no tests, so the best verdict is PARTIAL.
+
+Noise on real code: Ripple run on seven installed open-source packages (fastapi, starlette, httpx, uvicorn, click,
+python-dotenv, SQLAlchemy; 461 files) without errors, under a second per package except SQLAlchemy (262 files, 9.5 s).
+The first run reported 9 "credentials" that were lookup-key names, `re.compile(...)` or type aliases
+(`_FORM_LIMITS_KEY = "form_limits"`). The secret rule now requires a literal value that is not a plain snake_case
+word; fastapi and python-dotenv go to 0 findings. What remains: 4 `exec`/`eval` uses in SQLAlchemy's code generation
+(true, internal), 1 SHA-1 in httpx's digest authentication (required by the protocol) and 2 constants under
+SQLAlchemy's `testing/` folder.
+
 ## What Ripple does not find
 
-- No rule exists for cross-site scripting, XML external entities, CSRF, mass assignment, business-logic errors,
+- No rule exists for XML external entities, CSRF, mass assignment, business-logic errors,
   rate limits or regular-expression denial of service.
 - Missing authorisation is reported only where neighbouring handlers show a convention.
 - Vulnerable-Flask-App has a second template injection (`app.py:281`, template text built from an exception
   message) that is not reported.
 - Vulnerable-Flask-App checks tokens inside each handler in its own way, so Ripple shows 0 of 12 routes with a
   guard and reports no missing authentication there.
+- Cross-site scripting is found only where request text is wrapped in `mark_safe()` / `Markup()`, not in
+  templates with autoescape switched off.
 - JavaScript is not analysed (56 files in capital). The coverage section of every report lists such files.
 - Recall was not measured: nobody listed every weakness in these repositories.
 
