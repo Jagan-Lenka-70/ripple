@@ -54,6 +54,8 @@ def cmd_scan(a: argparse.Namespace) -> int:
         result = diff_scan(base, patch_text=git_diff(repo, a.base, a.head), head_dir=head, opts=opts, patch_name=f"{a.base}..{a.head}")
     elif a.patch:
         result = diff_scan(repo, patch_text=Path(a.patch).read_text(encoding="utf-8"), opts=opts, patch_name=Path(a.patch).name)
+    elif a.head_dir:
+        result = diff_scan(repo, head_dir=Path(a.head_dir), opts=opts, patch_name=f"working copy {Path(a.head_dir).name}")
     else:
         result = full_scan(repo, opts)
     save_scan(ripple_home(), result)
@@ -80,6 +82,12 @@ def cmd_fix(a: argparse.Namespace) -> int:
     f = find_finding(scan, a.finding)
     repo = Path(a.repo)
     base_patch = Path(a.patch).read_text(encoding="utf-8") if a.patch else None
+    if a.head_dir:
+        import difflib
+
+        from .engine import _tree_diff
+
+        base_patch = _tree_diff(repo, Path(a.head_dir), difflib)
     target = repo
     if base_patch:
         from .diffmode import apply_diff, parse_diff, workdir
@@ -93,6 +101,9 @@ def cmd_fix(a: argparse.Namespace) -> int:
         return 2
     print(f"# {fix.summary}\n")
     print(fix.patch)
+    if a.output:
+        Path(a.output).write_text(fix.patch if fix.patch.endswith("\n") else fix.patch + "\n", encoding="utf-8")
+        print(f"wrote {a.output}", file=sys.stderr)
     if fix.regression_test:
         print(f"# regression test → {fix.regression_path}\n{fix.regression_test}")
     if a.verify:
@@ -218,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     g = s.add_mutually_exclusive_group()
     g.add_argument("--patch", help="unified diff to apply to REPO (diff mode)")
     g.add_argument("--staged", action="store_true", help="scan the staged git diff (pre-commit)")
+    g.add_argument("--head-dir", help="a changed copy of REPO on disk; the difference to REPO is the change (diff mode)")
     s.add_argument("--base", help="git base revision (with --head)")
     s.add_argument("--head", help="git head revision (with --base)")
     s.add_argument("--import-sarif", action="append", help="merge findings from another tool's SARIF 2.1.0 file")
@@ -242,6 +254,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("finding")
     f.add_argument("--repo", default=".")
     f.add_argument("--patch", help="the change the finding came from (diff-mode scans)")
+    f.add_argument("--head-dir", help="the changed copy the finding came from (scans made with --head-dir)")
+    f.add_argument("--output", "-o", help="write the fix as a patch file")
     f.add_argument("--scan", default="latest")
     f.add_argument("--verify", action="store_true")
     f.add_argument("--record", action="store_true", help="store the verified fix as fix memory")
