@@ -72,7 +72,7 @@ code/samples/patches/       our extra patches (candidate C, D, counter-case, mem
 code/samples/polyglot/      third sample (Node, Java, Go, C#) for the other-language rules; code/ide/vscode-extension is the VS Code extension (docs/IDE.md)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 198 tests, offline (~45 s locally)
+code/test/                  pytest suite: 203 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
