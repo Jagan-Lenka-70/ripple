@@ -370,9 +370,9 @@ class RepoIndex:
         return _strongest(found)
 
     def _extract_routes(self) -> None:
-        verbs = set(self.packs.fastapi["route_verbs"])
-        factories = set(self.packs.fastapi["router_factories"])
-        non_input = set(self.packs.fastapi["non_input_types"])
+        """Routes from decorators (FastAPI, Flask and any decorator the profile names) and from Django ``urlpatterns``."""
+        verbs = self.packs.route_decorators
+        factories = self.packs.router_factories
         self._resolve_cross_file_aliases()
         prefixes: dict[tuple[str, str], str] = {}
         router_deps: dict[tuple[str, str], list[tuple[str, list[str]]]] = {}
@@ -383,50 +383,128 @@ class RepoIndex:
                 if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
                     ctor = _call_name(node.value.func)
                     if ctor and ctor.split(".")[-1] in factories:
-                        prefix = next((k.value.value for k in node.value.keywords if k.arg == "prefix" and isinstance(k.value, ast.Constant)), "")
+                        prefix = next((k.value.value for k in node.value.keywords
+                                       if k.arg in {"prefix", "url_prefix"} and isinstance(k.value, ast.Constant)), "")
                         deps_kw = next((k.value for k in node.value.keywords if k.arg == "dependencies"), None)
                         for t in node.targets:
                             if isinstance(t, ast.Name):
                                 prefixes[(info.rel, t.id)] = str(prefix)
                                 if deps_kw is not None:
                                     router_deps[(info.rel, t.id)] = _depends_list(deps_kw, self.packs)
-        for fn in self.functions.values():
+        for fn in list(self.functions.values()):
             for dec in fn.node.decorator_list:
-                if not (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in verbs):
+                if not _is_route_decorator(dec, verbs):
                     continue
-                if not dec.args or not isinstance(dec.args[0], ast.Constant) or not isinstance(dec.args[0].value, str):
-                    continue
+                assert isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
                 router_var = ast.unparse(dec.func.value)
-                path = prefixes.get((fn.file, router_var), "") + dec.args[0].value
+                path = prefixes.get((fn.file, router_var), "") + _normalise_path(dec.args[0].value)  # type: ignore[attr-defined]
                 response_model = next((ast.unparse(k.value) for k in dec.keywords if k.arg == "response_model"), None)
-                deps = [p.dependency for p in fn.params if p.dependency]
-                candidates: list[tuple[str, str]] = []
                 dec_deps = next((k.value for k in dec.keywords if k.arg == "dependencies"), None)
-                for name, args in [*router_deps.get((fn.file, router_var), []), *(_depends_list(dec_deps, self.packs) if dec_deps is not None else [])]:
-                    deps.append(name)
-                    guard = self._guard(name, args)
-                    if guard:
-                        level = f"role:{args[0]}" if guard[0] == "role" and args and "=" not in args[0] else guard[0]
-                        candidates.append((level, f"{fn.file}:{dec.lineno} dependencies=[Depends({name})] → {guard[1]}"))
-                for p in fn.params:
-                    if not p.dependency:
+                extra = [*router_deps.get((fn.file, router_var), []), *(_depends_list(dec_deps, self.packs) if dec_deps is not None else [])]
+                for method in _methods(dec):
+                    self._add_route(fn, method, path, dec.lineno, router_var, response_model, extra)
+        self._django_routes()
+
+    def _add_route(self, fn: FunctionInfo, method: str, path: str, line: int, router_var: str, response_model: str | None,
+                   extra_deps: list[tuple[str, list[str]]]) -> None:
+        non_input = set(self.packs.fastapi["non_input_types"])
+        deps = [p.dependency for p in fn.params if p.dependency]
+        candidates: list[tuple[str, str]] = []
+        for name, args in extra_deps:
+            deps.append(name)
+            guard = self._guard(name, args)
+            if guard:
+                level = f"role:{args[0]}" if guard[0] == "role" and args and "=" not in args[0] else guard[0]
+                candidates.append((level, f"{fn.file}:{line} dependencies=[Depends({name})] → {guard[1]}"))
+        for p in fn.params:
+            if not p.dependency:
+                continue
+            guard = self._guard(p.dependency, p.dependency_args)
+            if guard:
+                level = f"role:{p.dependency_args[0]}" if guard[0] == "role" and p.dependency_args else guard[0]
+                candidates.append((level, f"{fn.file}:{fn.start} parameter `{p.name}: {p.annotation or p.default}` → {guard[1]}"))
+            elif self.packs.explicit_auth and p.dependency.split(".")[-1] not in {"get_session", "get_settings", "get_db"}:
+                self.unknown_decorators.add(p.dependency)
+        candidates += self._decorator_guards(fn)
+        candidates += self._class_guards(fn)
+        auth_level, auth_ev = _strongest(candidates) or (None, None)
+        user_inputs = [
+            p for p in fn.params
+            if not p.dependency and p.annotation.split("[")[0].split(".")[-1] not in non_input and p.name not in {"self", "request"}
+        ]
+        self.routes.append(Route(
+            method=method, path=path, handler=fn.qualname, file=fn.file, line=line,
+            params=fn.params, dependencies=deps, auth_level=auth_level, auth_evidence=auth_ev,
+            router_var=router_var, response_model=response_model, user_inputs=user_inputs,
+        ))
+
+    def _decorator_guards(self, fn: FunctionInfo) -> list[tuple[str, str]]:
+        """Decorators on a handler that are authentication guards (``@login_required``, an in-house ``@requires_x``)."""
+        verbs = self.packs.route_decorators
+        out: list[tuple[str, str]] = []
+        for dec in fn.node.decorator_list:
+            if _is_route_decorator(dec, verbs):
+                continue
+            target = dec.func if isinstance(dec, ast.Call) else dec
+            short = (_call_name(target) or ast.unparse(target)).split(".")[-1]
+            args = [ast.unparse(a) for a in dec.args] if isinstance(dec, ast.Call) else []
+            # wrappers that carry the real control in their argument: judge the argument, not the wrapper's name
+            names = sorted({n.id for a in dec.args for n in ast.walk(a) if isinstance(n, ast.Name)}) if short in GUARD_WRAPPERS and isinstance(dec, ast.Call) else [short]
+            hit = next(((n, g) for n in names if (g := self._guard(n, args))), None)
+            if hit:
+                level = f"role:{args[0].strip(chr(34) + chr(39))}" if hit[1][0] == "role" and args else hit[1][0]
+                out.append((level, f"{fn.file}:{dec.lineno} decorator @{hit[0]} → {hit[1][1]}"))
+            elif self.packs.explicit_auth and short not in PLAIN_DECORATORS:
+                self.unknown_decorators.add(short)
+        return out
+
+    def _class_guards(self, fn: FunctionInfo) -> list[tuple[str, str]]:
+        """Class-based views: a guard mixin among the bases, or ``permission_classes = [...]`` on the class."""
+        if not fn.cls or self.files[fn.file].tree is None:
+            return []
+        out: list[tuple[str, str]] = []
+        for node in ast.walk(self.files[fn.file].tree):  # type: ignore[arg-type]
+            if not (isinstance(node, ast.ClassDef) and node.name == fn.cls):
+                continue
+            names = [(ast.unparse(b).split(".")[-1], node.lineno, "base class") for b in node.bases]
+            for stmt in node.body:
+                if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id in {"permission_classes", "authentication_classes"} for t in stmt.targets):
+                    names += [(n.id, stmt.lineno, "permission class") for n in ast.walk(stmt.value) if isinstance(n, ast.Name)]
+            for name, line, kind in names:
+                guard = self._guard(name, [])
+                if guard:
+                    out.append((guard[0], f"{fn.file}:{line} {kind} {name} → {guard[1]}"))
+        return out
+
+    def _django_routes(self) -> None:
+        """``urlpatterns = [path("orders/<int:id>/", views.detail), path("x/", View.as_view())]``."""
+        binders = set(self.packs.web.get("url_binders", []))
+        for info in self.files.values():
+            if info.tree is None or info.is_test:
+                continue
+            for node in info.tree.body:
+                if not isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)) or not isinstance(node.value, (ast.List, ast.Tuple)):
+                    continue
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if not any(isinstance(t, ast.Name) and t.id == "urlpatterns" for t in targets):
+                    continue
+                for el in node.value.elts:
+                    if not (isinstance(el, ast.Call) and (_call_name(el.func) or "").split(".")[-1] in binders and len(el.args) >= 2
+                            and isinstance(el.args[0], ast.Constant) and isinstance(el.args[0].value, str)):
                         continue
-                    guard = self._guard(p.dependency, p.dependency_args)
-                    if guard:
-                        level = f"role:{p.dependency_args[0]}" if guard[0] == "role" and p.dependency_args else guard[0]
-                        candidates.append((level, f"{fn.file}:{fn.start} parameter `{p.name}: {p.annotation or p.default}` → {guard[1]}"))
-                    elif self.packs.explicit_auth and p.dependency.split(".")[-1] not in {"get_session", "get_settings", "get_db"}:
-                        self.unknown_decorators.add(p.dependency)
-                auth_level, auth_ev = _strongest(candidates) or (None, None)
-                user_inputs = [
-                    p for p in fn.params
-                    if not p.dependency and p.annotation.split("[")[0].split(".")[-1] not in non_input and p.name not in {"self", "request"}
-                ]
-                self.routes.append(Route(
-                    method=dec.func.attr.upper(), path=path, handler=fn.qualname, file=fn.file, line=dec.lineno,
-                    params=fn.params, dependencies=deps, auth_level=auth_level, auth_evidence=auth_ev,
-                    router_var=router_var, response_model=response_model, user_inputs=user_inputs,
-                ))
+                    path = "/" + _normalise_path(el.args[0].value).lstrip("^/").rstrip("$")
+                    view, router = el.args[1], f"urlpatterns@{info.rel}"
+                    if isinstance(view, ast.Call) and isinstance(view.func, ast.Attribute) and view.func.attr == "as_view":
+                        cls = (_call_name(view.func.value) or "").split(".")[-1]
+                        for fn in list(self.functions.values()):
+                            if fn.cls == cls and fn.name in HTTP_METHODS and not fn.is_test:
+                                self._add_route(fn, fn.name.upper(), path, fn.start, router, None, [])
+                        continue
+                    name = (_call_name(view) or "").split(".")[-1]
+                    found = [self.functions[q] for q in self.by_name.get(name, []) if self.functions[q].cls is None and not self.functions[q].is_test]
+                    if found:
+                        fn = next((f for f in found if f.file.endswith("views.py")), found[0])
+                        self._add_route(fn, "ANY", path, fn.start, router, None, [])
 
     # ------------------------------------------------------------------ queries
     def function_at(self, rel: str, line: int) -> FunctionInfo | None:
@@ -486,6 +564,35 @@ class RepoIndex:
 
 
 # ---------------------------------------------------------------------- helpers
+HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
+GUARD_WRAPPERS = {"method_decorator", "permission_classes", "authentication_classes"}
+PLAIN_DECORATORS = {"staticmethod", "classmethod", "property", "wraps", "cache", "lru_cache", "cached_property", "override",
+                    "api_view", "csrf_exempt", "require_http_methods", "require_GET", "require_POST"}
+
+
+def _is_route_decorator(dec: ast.expr, verbs: set[str]) -> bool:
+    return (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in verbs
+            and bool(dec.args) and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str))
+
+
+def _methods(dec: ast.Call) -> list[str]:
+    """HTTP methods of a route decorator: the verb itself, or ``methods=[...]`` for ``@app.route`` (default GET)."""
+    attr = dec.func.attr  # type: ignore[attr-defined]
+    if attr.lower() in HTTP_METHODS:
+        return [attr.upper()]
+    listed = next((k.value for k in dec.keywords if k.arg == "methods"), None)
+    if isinstance(listed, (ast.List, ast.Tuple, ast.Set)):
+        found = [e.value.upper() for e in listed.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        if found:
+            return found
+    return ["GET"] if attr != "websocket" else ["WEBSOCKET"]
+
+
+def _normalise_path(path: str) -> str:
+    """Flask ``<int:order_id>`` and Django ``<int:pk>`` path variables become ``{order_id}``, like FastAPI."""
+    return re.sub(r"<(?:[^:<>]+:)?([^<>]+)>", r"{\1}", path)
+
+
 def _walk_own(fn: ast.AST) -> list[ast.AST]:
     """Walk a function body without descending into nested functions/classes."""
     out: list[ast.AST] = []

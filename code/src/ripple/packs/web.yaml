@@ -1,0 +1,16 @@
+# Web-framework conventions beyond FastAPI (Flask, Django, Django REST framework). Data, not code:
+# a repository's own conventions are added in its profile (.ripple/org.yaml), written by `ripple learn`.
+name: web
+# Decorator attributes that declare an HTTP route when their first argument is a path string.
+route_decorators: [route, get, post, put, delete, patch, api_route, websocket]
+# Constructors whose `prefix` / `url_prefix` argument prefixes the routes declared on the object.
+router_factories: [Blueprint, Flask, APIBlueprint]
+# Calls inside a `urlpatterns` list that bind a path to a view (Django).
+url_binders: [path, re_path, url]
+# Attributes of the request object that carry caller-controlled data.
+request_sources: [args, form, values, json, get_json, data, files, cookies, headers, view_args,
+                  GET, POST, body, COOKIES, META, FILES, query_params, path_params]
+# A decorator, dependency, mixin or permission class is treated as an authentication guard when its name
+# contains one of these whole words (split on underscores and capitals), or one of the phrases below.
+auth_name_tokens: [auth, authn, authz, authenticate, authenticated, authentication, authorize, authorized, authorise,
+                   authorised, authorization, authorisation, oauth, oauth2, principal, login, jwt, permission, permissions]

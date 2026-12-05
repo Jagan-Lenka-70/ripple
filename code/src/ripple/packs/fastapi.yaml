@@ -7,7 +7,9 @@ dependency_markers: [Depends, Security]
 # Parameters with these annotation names are framework plumbing, not user input.
 non_input_types: [Session, Request, Response, Settings, BackgroundTasks, WebSocket, AsyncSession]
 # Used ONLY when no org pack declares auth_guards (heuristic mode, lower confidence).
-auth_name_heuristics: [auth, principal, current_user, require_role, require_user, verify_token, get_user, login_required]
+# Phrases (substring match). Whole-word tokens such as `auth` or `login` are in web.yaml (auth_name_tokens).
+auth_name_heuristics: [current_user, require_role, require_user, verify_token, get_user, login_required, token_required,
+                       jwt_required, permission_required, roles_required, api_key_required]
 probe_paths: [/health, /healthz, /ready, /readyz, /live, /livez, /metrics, /ping]
 login_paths: [/auth/token, /token, /login, /signin, /auth/login, /oauth/token]
 # Path segments of routes that are public by design (sign-in, sign-up, account recovery). Missing-auth is not reported on them.

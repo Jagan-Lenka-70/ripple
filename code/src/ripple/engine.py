@@ -11,6 +11,7 @@ check decision drift, attach memory, gate.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -125,6 +126,16 @@ def _finish(findings: list[Finding], policy: dict[str, Any], memory: MemoryStore
     return exceptions
 
 
+@functools.cache
+def _rules_digest() -> str:
+    """Hash of Ripple's own code and packs: a cached baseline is reused only when the rules that made it are unchanged."""
+    h = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.rglob("*")):
+        if path.suffix in {".py", ".yaml", ".json"}:
+            h.update(path.read_bytes())
+    return h.hexdigest()[:10]
+
+
 def tree_hash(index: RepoIndex) -> str:
     h = hashlib.sha256()
     for rel in sorted(index.files):
@@ -158,7 +169,7 @@ def full_scan(repo: Path, opts: ScanOptions | None = None) -> ScanResult:
 def _baseline(base: RepoIndex, base_dir: Path, opts: ScanOptions) -> tuple[list[Finding], str]:
     """Full-repository baseline of the base revision, cached by tree hash (as CI would cache main)."""
     key = tree_hash(base)
-    cache = ripple_home() / "cache" / f"baseline-{key}-{'org' if base.packs.org else 'noorg'}.json"
+    cache = ripple_home() / "cache" / f"baseline-{key}-{base.packs.digest}-{_rules_digest()}.json"
     if cache.is_file():
         data = json.loads(cache.read_text(encoding="utf-8"))
         return [Finding.model_validate(f) for f in data], f"cached baseline {key}"

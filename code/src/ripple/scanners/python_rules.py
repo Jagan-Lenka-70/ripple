@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 from ..findings import make_finding
 from ..index import FileInfo, FunctionInfo, RepoIndex, _call_name, _walk_own
@@ -17,6 +18,7 @@ from ..models import EvidenceItem, Finding
 
 SQL_WORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|WHERE|ORDER BY|FROM|JOIN|VALUES)\b", re.I)
 PATH_READS = {"read_text", "read_bytes", "open", "write_text", "write_bytes", "unlink", "send_file", "FileResponse"}
+PATH_CALLS = {"open", "send_file", "FileResponse", "send_from_directory"}
 URL_PARAM = re.compile(r"(?i)(url|uri|target|callback|webhook|endpoint|destination)")
 HTTP_PREFIXES = ("requests.", "httpx.", "urllib.request", "urlopen", "aiohttp.", "http.client", "session.post", "client.post", "client.get")
 
@@ -43,6 +45,10 @@ def _param_deps(fn: FunctionInfo) -> dict[str, set[str]]:
     """Intra-procedural slice: local name -> function parameters it is derived from."""
     params = {p.name for p in fn.params} - {"self", "cls"}
     deps: dict[str, set[str]] = {p: {p} for p in params}
+    # The framework's request object (Flask's global, Django's and Starlette's parameter) carries caller data.
+    if "request" not in deps and any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "request"
+                                     for n in _walk_own(fn.node)):
+        deps["request"] = {"request"}
     assigns = [n for n in _walk_own(fn.node) if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign))]
     for _ in range(4):
         changed = False
@@ -115,9 +121,83 @@ def _names(exprs: list[ast.expr]) -> list[str]:
     return sorted({n.id for e in exprs for n in ast.walk(e) if isinstance(n, ast.Name)})
 
 
+# ---------------------------------------------------------------- sinks as data
+@dataclass
+class DerivedSink:
+    """A function of this repository that hands one of its parameters, unchanged, to a known sink."""
+
+    name: str
+    qualname: str
+    position: int
+    param: str
+    file: str
+    line: int
+    via: str
+
+    @property
+    def evidence(self) -> str:
+        return f"{self.name}({self.param}) passes it unchanged to {self.via}() at {self.file}:{self.line}"
+
+
+def derived_sinks(index: RepoIndex, family: str) -> dict[str, DerivedSink]:
+    """In-house wrappers around a sink, found from the code: ``def run_query(sql): return conn.execute(sql)`` makes
+    ``run_query`` a SQL sink. Repeated to a fixed point so wrappers of wrappers are found too."""
+    cache: dict[str, dict[str, DerivedSink]] = index.__dict__.setdefault("_derived_sinks", {})
+    if family in cache:
+        return cache[family]
+    known: dict[str, int] = {n.split(".")[-1]: 0 for n in index.packs.sinks(family)}
+    out: dict[str, DerivedSink] = {}
+    for _ in range(3):
+        added = False
+        for fn in index.functions.values():
+            if fn.is_test or fn.name in known or fn.name.startswith("__"):
+                continue
+            params = [p.name for p in fn.params if p.name not in {"self", "cls"}]
+            if not params:
+                continue
+            built_here = {n.targets[0].id for n in _walk_own(fn.node)
+                          if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and _string_build(n.value)[0]}
+            deps: dict[str, set[str]] | None = None
+            for call in (n for n in _walk_own(fn.node) if isinstance(n, ast.Call)):
+                short = (_call_name(call.func) or "").split(".")[-1]
+                if short not in known or len(call.args) <= known[short]:
+                    continue
+                arg = call.args[known[short]]
+                if isinstance(arg, ast.Call) and len(arg.args) == 1:  # text(sql)
+                    arg = arg.args[0]
+                if not isinstance(arg, ast.Name) or arg.id in built_here:
+                    continue
+                deps = deps or _param_deps(fn)
+                origin = sorted(deps.get(arg.id, set()) & set(params))
+                if len(origin) == 1:
+                    out[fn.name] = DerivedSink(fn.name, fn.qualname, params.index(origin[0]), origin[0], fn.file, call.lineno, short)
+                    known[fn.name] = params.index(origin[0])
+                    added = True
+                    break
+        if not added:
+            break
+    cache[family] = out
+    return out
+
+
+def _sink(index: RepoIndex, family: str, call: ast.Call) -> tuple[int, str, EvidenceItem | None] | None:
+    """Is this call a sink of ``family``? Returns (position of the dangerous argument, name, where the name comes from)."""
+    full = _call_name(call.func) or ""
+    short = full.split(".")[-1]
+    names = index.packs.sinks(family)
+    hit = short if short in names else next((n for n in names if "." in n and (full == n or full.endswith("." + n))), None)
+    if hit:
+        note = index.packs.sink_evidence(family, hit)
+        return 0, short, EvidenceItem(kind="pack", detail=note) if note else None
+    derived = derived_sinks(index, family).get(short)
+    if derived:
+        return derived.position, short, EvidenceItem(kind="dataflow", file=derived.file, line=derived.line,
+                                                     detail=f"In-house wrapper found from the code: {derived.evidence}")
+    return None
+
+
 # ---------------------------------------------------------------- SQL injection
 def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Finding]:
-    sinks = set(index.packs.python["sql_sinks"])
     deps = _param_deps(fn)
     allow = _allowlisted(fn, info)
     local_strings: dict[str, ast.expr] = {}
@@ -128,10 +208,11 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
     ordinal = 0
     calls = sorted((n for n in _walk_own(fn.node) if isinstance(n, ast.Call)), key=lambda n: (n.lineno, n.col_offset))
     for call in calls:
-        name = (_call_name(call.func) or "").split(".")[-1]
-        if name not in sinks or not call.args:
+        sink = _sink(index, "sqli", call)
+        if sink is None or len(call.args) <= sink[0]:
             continue
-        arg = call.args[0]
+        position, name, origin = sink
+        arg = call.args[position]
         built, values, const = _string_build(arg)
         if not built and isinstance(arg, ast.Name) and name != "text" and arg.id in local_strings:
             built, values, const = _string_build(local_strings[arg.id])
@@ -146,8 +227,10 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
             evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=call.lineno, detail="Other values in this statement are bound parameters (:name)"))
         for var, (mapping, line) in sanitized.items():
             evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=line, detail=f"`{var}` is selected from the fixed mapping `{mapping}` (constant values only)", code=index.line(info.rel, line)))
+        if origin:
+            evidence.append(origin)
         if tainted:
-            evidence.append(EvidenceItem(kind="dataflow", file=info.rel, line=fn.start, detail=f"Interpolated value derives from parameter(s) {', '.join(tainted)} of {fn.short}()"))
+            evidence.append(EvidenceItem(kind="dataflow", file=info.rel, line=fn.start, detail=f"Interpolated value derives from {_origin_text(tainted, fn)}"))
         f = make_finding(
             family="sqli", rule_id="RIPPLE-PY-SQLI", file=info.rel, start=call.lineno, end=call.end_lineno, symbol=fn.short,
             snippet=index.source(info.rel, call.lineno, call.end_lineno or call.lineno),
@@ -164,6 +247,33 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
             f.actionability.assumptions.append(f"value_from_allowlist({fn.short}, {', '.join(interpolated)})")
             f.disposition = "false_positive"
         yield f
+
+
+def _origin_text(tainted: list[str], fn: FunctionInfo) -> str:
+    own_request = any(p.name == "request" for p in fn.params)
+    params = [t for t in tainted if t != "request" or own_request]
+    parts = [f"parameter(s) {', '.join(params)} of {fn.short}()"] if params else []
+    if "request" in tainted and not own_request:
+        parts.append(f"request data read in {fn.short}()")
+    return " and ".join(parts)
+
+
+def _caller_text(tainted: list[str], fn: FunctionInfo) -> str:
+    own_request = any(p.name == "request" for p in fn.params)
+    return ", ".join("request data" if t == "request" and not own_request else t for t in tainted)
+
+
+def _is_path_build(expr: ast.AST) -> bool:
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Add, ast.Div)):
+        return True
+    if isinstance(expr, ast.JoinedStr):
+        return any(isinstance(v, ast.FormattedValue) for v in expr.values)
+    return isinstance(expr, ast.Call) and (_call_name(expr.func) or "").endswith(("path.join", "joinpath"))
+
+
+def _looks_like_path(expr: ast.AST) -> bool:
+    """A string concatenation is treated as a path only when a constant part looks like one (has a slash)."""
+    return any(isinstance(n, ast.Constant) and isinstance(n.value, str) and "/" in n.value for n in ast.walk(expr))
 
 
 # ---------------------------------------------------------------- logging
@@ -275,18 +385,30 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
                 tainted = sorted(set().union(*[deps.get(n.id, set()) for a in v.args[1:] for n in ast.walk(a) if isinstance(n, ast.Name)] or [set()]))
                 if tainted:
                     built[node.targets[0].id] = (node.lineno, tainted)
+            if isinstance(v, (ast.JoinedStr, ast.BinOp)) and not (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Div)) and _is_path_build(v) and _looks_like_path(v):
+                tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(v) if isinstance(n, ast.Name)] or [set()]))
+                if tainted:
+                    built[node.targets[0].id] = (node.lineno, tainted)
+    file_calls = PATH_CALLS | index.packs.sinks("path_traversal")
     for node in nodes:
         if not isinstance(node, ast.Call):
             continue
         target = None
+        callee = (_call_name(node.func) or "").split(".")[-1]
         if isinstance(node.func, ast.Attribute) and node.func.attr in PATH_READS and isinstance(node.func.value, ast.Name):
             target = node.func.value.id
         elif (_call_name(node.func) or "") in {"open", "send_file", "FileResponse"} and node.args and isinstance(node.args[0], ast.Name):
             target = node.args[0].id
+        elif callee in file_calls and node.args and _is_path_build(node.args[0]):
+            # the path is built in place: open(ROOT + name), send_file("/srv/files/" + request.args["name"])
+            tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
+            if tainted:
+                target = f"<inline:{node.lineno}>"
+                built[target] = (node.lineno, tainted)
         if target in built:
             line, tainted = built[target]
             ev = [
-                EvidenceItem(kind="code", file=info.rel, line=line, detail=f"Path built from parameter(s) {', '.join(tainted)} with no resolve()/containment check", code=index.line(info.rel, line)),
+                EvidenceItem(kind="code", file=info.rel, line=line, detail=f"Path built from {_origin_text(tainted, fn)} with no resolve()/containment check", code=index.line(info.rel, line)),
                 EvidenceItem(kind="code", file=info.rel, line=node.lineno, detail="File accessed at the unchecked location", code=index.line(info.rel, node.lineno)),
             ]
             sibling = _contained_sibling(index, fn)
@@ -294,8 +416,8 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
                 ev.append(EvidenceItem(kind="sanitizer", file=sibling.file, line=sibling.start, detail=f"Sibling {sibling.short}() resolves the path and enforces containment: the house pattern to reuse"))
             yield make_finding(
                 family="path_traversal", rule_id="RIPPLE-PY-PATH", file=info.rel, start=line, end=node.lineno, symbol=fn.short,
-                snippet=index.source(info.rel, line, node.lineno), message=f"{fn.short}() joins caller-supplied {', '.join(tainted)} to a root without a containment check",
-                evidence=ev, sink_api=f"Path.{getattr(node.func, 'attr', 'open')}", tainted_params=tainted,
+                snippet=index.source(info.rel, line, node.lineno), message=f"{fn.short}() joins caller-supplied {_caller_text(tainted, fn)} to a root without a containment check",
+                evidence=ev, sink_api=callee if target.startswith("<inline") else f"Path.{getattr(node.func, 'attr', 'open')}", tainted_params=tainted,
             )
 
 
@@ -321,7 +443,8 @@ def _rule_url_destination(index: RepoIndex, info: FileInfo, fn: FunctionInfo) ->
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and (_call_name(node.value.func) or "").endswith(("urlparse", "urlsplit")):
             if any(isinstance(n, ast.Name) and n.id in url_params for n in ast.walk(node.value)):
                 parsed_vars.update(t.id for t in node.targets if isinstance(t, ast.Name))
-    io_calls = [c for c in fn.calls if c.full.startswith(HTTP_PREFIXES) or c.full in {"urlopen"}]
+    clients = HTTP_PREFIXES + tuple(index.packs.python.get("http_client_calls", []))
+    io_calls = [c for c in fn.calls if c.full.startswith(clients) or c.full in {"urlopen"}]
     if not parsed_vars and not io_calls:
         return
     host_checked = False
@@ -358,23 +481,30 @@ def _rule_url_destination(index: RepoIndex, info: FileInfo, fn: FunctionInfo) ->
 
 # ---------------------------------------------------------------- generic call rules
 def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Finding]:
+    py = index.packs.python
+    builtin = {fam: set(py.get(key, [])) for fam, key in (("cmdi", "command_sinks"), ("code_injection", "code_sinks"), ("deserialization", "deserialization_sinks"))}
+    profile = {fam: index.packs.sinks(fam) - builtin.get(fam, set()) for fam in ("cmdi", "code_injection", "deserialization", "ssrf")}
+    weak = set(py.get("weak_hashes", []))
     for node in [n for n in _walk_own(fn.node) if isinstance(n, ast.Call)]:
         name = _call_name(node.func) or ""
         kw = {k.arg: k.value for k in node.keywords if k.arg}
         first_dynamic = bool(node.args) and not isinstance(node.args[0], ast.Constant)
         family = None
         detail = ""
+        learned = next(((fam, n) for fam, names in profile.items() for n in names if name == n or name.endswith("." + n) or name.split(".")[-1] == n), None)
         if name.startswith("subprocess.") and isinstance(kw.get("shell"), ast.Constant) and kw["shell"].value is True and first_dynamic:
             family, detail = "cmdi", "subprocess with shell=True and a dynamic command"
-        elif name in {"os.system", "os.popen"} and first_dynamic:
+        elif name in builtin["cmdi"] and not name.startswith("subprocess.") and first_dynamic:
             family, detail = "cmdi", f"{name}() with a dynamic command"
-        elif name in {"eval", "exec"} and first_dynamic:
+        elif name in builtin["code_injection"] and first_dynamic:
             family, detail = "code_injection", f"{name}() on runtime data"
-        elif name in {"pickle.loads", "pickle.load", "marshal.loads"}:
+        elif name in builtin["deserialization"] - {"yaml.load"}:
             family, detail = "deserialization", f"{name}() deserialises untrusted bytes"
         elif name == "yaml.load" and "Safe" not in ast.unparse(kw.get("Loader", ast.Constant(""))):
             family, detail = "deserialization", "yaml.load() without SafeLoader"
-        elif name.split(".")[-1] in {"md5", "sha1"} and name.startswith("hashlib") and not (isinstance(kw.get("usedforsecurity"), ast.Constant) and kw["usedforsecurity"].value is False):
+        elif learned and first_dynamic:
+            family, detail = learned[0], f"{name}() with a dynamic argument ({index.packs.sink_evidence(*learned) or 'sink named in the repository profile'})"
+        elif name.split(".")[-1] in weak and name.startswith("hashlib") and not (isinstance(kw.get("usedforsecurity"), ast.Constant) and kw["usedforsecurity"].value is False):
             family, detail = "weak_hash", f"{name}() used without usedforsecurity=False"
         elif isinstance(kw.get("verify"), ast.Constant) and kw["verify"].value is False:
             family, detail = "tls_verify_off", f"{name}(verify=False) disables certificate checks"

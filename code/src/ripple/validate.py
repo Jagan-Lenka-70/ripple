@@ -111,7 +111,10 @@ def _stitch(chain: list[str], tainted: list[str], index: RepoIndex) -> tuple[boo
     if not tainted:
         return False, ""
     current = set(tainted)
-    trail = [f"{index.functions[chain[-1]].short}({', '.join(sorted(current))})"]
+    sink_fn = index.functions[chain[-1]]
+    trail = [f"{sink_fn.short}({', '.join(sorted(current))})"]
+    if "request" in current and not any(p.name == "request" for p in sink_fn.params):
+        return True, trail[0] + " ← request data read in this function"
     for i in range(len(chain) - 1, 0, -1):
         callee = index.functions[chain[i]]
         caller = index.functions[chain[i - 1]]
@@ -131,11 +134,13 @@ def _stitch(chain: list[str], tainted: list[str], index: RepoIndex) -> tuple[boo
         if not current:
             return False, " ← ".join(trail)
         trail.append(f"{caller.short}({', '.join(sorted(current))})")
+        if "request" in current and not any(p.name == "request" for p in caller.params):
+            return True, " ← ".join(trail) + " ← request data read in this function"
     routes = index.routes_for_handler(chain[0])
-    inputs = {p.name for r in routes for p in r.user_inputs}
+    inputs = {p.name for r in routes for p in r.user_inputs} | {"request"}
     hit = current & inputs
     if hit:
-        trail[-1] += " ← request " + ", ".join(sorted(hit))
+        trail[-1] += " ← request data" if hit == {"request"} else " ← request " + ", ".join(sorted(hit - {"request"}))
     return bool(hit), " ← ".join(trail)
 
 
