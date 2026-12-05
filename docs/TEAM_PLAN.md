@@ -80,28 +80,35 @@ Priority: **P1** = needed for a complete submission, **P2** = raises the score c
 | G2 | Re-run `ripple eval -o docs/EVALUATION.md --verify-fixes` after the last rule change; update numbers in CLAUDE.md, README, deck | P1 |
 | G3 | Final checks: Docker build, offline tests, app on 8080, no secrets, no edits to protected folders | P1 |
 
-## 3. Who does what (5 people, 3 AI plans)
+## 3. Who does what (3 Claude seats + 2 Gemini seats)
 
-Rule: **nobody starts from scratch.** Everyone branches from `ripple-prototype`, owns the files below (to avoid merge
-conflicts), and opens a PR into `ripple-prototype`. Give your AI tool `CLAUDE.md` + this file + your row as context.
+Rule: **nobody starts from scratch.** Everyone works from `ripple-prototype`. Only the two coding seats change code,
+and they own separate files, so merges stay clean. Give your AI tool `CLAUDE.md` + this file + your row as context.
 
-| Seat | Best tool | Owns (files) | Tasks | Done when |
+### Claude seats (code + deep planning)
+| Seat | Tool | Owns (files) | Tasks | Done when |
 |---|---|---|---|---|
-| **1. Integrator + core** (Saksham, Claude Code) | Claude Code on this repo | `code/src/ripple/*` core, `code/test/`, `Dockerfile`, merges | G1–G3, D1, C1 fixes that need core changes, B1 with seat 4 | `main` green, eval re-run, self-check passes |
-| **2. Strategy & red team** (Fable — deep reasoning) | Fable | `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md` (draft), review notes | Stress-test the idea against the judges' lens: tradeoffs, the owners' four concerns (scale, data quality, "100%", guardrails), F1 decision, rank improvement ideas by value/cost, write the Q&A prep list | A ranked list of ≤5 improvements (each: user, value, cost, risk) delivered by **19:00**; DECISIONS.md + Q&A by 23:00 |
-| **3. Generality & detection** (Fable or Opus) | Fable/Opus + local runs | `code/src/ripple/scanners/`, `packs/`, `code/eval/` | C1 (public repos), C2, C3; add a test per rule; report false positives honestly | 2–3 external repos measured in EVALUATION.md; no new false positive on Atlas |
-| **4. Pipeline & E2E** (Opus Pro) | Opus | `.github/workflows/ripple-pr.yml`, `scripts/`, `docs/PIPELINES.md`, pre-commit config | B1–B5; record the red→green PR | A real PR shows the Ripple comment and a failing check, then green after the fix |
-| **5. Story & artifacts** (no AI needed, or any) | Slides + diagram tool | `README.md`, `artifacts/`, deck, video, UI copy (E1 with seat 1) | A1–A5, A7 final, E2 in the deck; owns the demo script and recording | README complete, diagram in `artifacts/arch/`, deck filled, video link in DEMO.md by 04:00 |
+| **1. Coder A: integrator + core** (Saksham) | Claude Code | `code/src/ripple/` (except `scanners/`, `packs/`), `code/test/`, `Dockerfile`, all merges to `main` | G1–G3, D1 (PARTIAL → VERIFIED), E1 UI polish, E2 comparison view, core fixes for false positives that seats 4/5 find, F1 build *if* approved | `main` green, eval re-run, self-check passes |
+| **2. Coder B: pipeline + detection** | Claude Opus (Pro) | `.github/workflows/ripple-pr.yml`, `scripts/`, `.pre-commit-hooks.yaml`, `code/src/ripple/scanners/`, `code/src/ripple/packs/`, new tests for its rules | B1–B4 first (real PR red → green, recorded); then C2, C3 | A real PR shows the Ripple comment + failing check, then green after the fix; each new rule has a test and no new false positive on Atlas |
+| **3. Planner / red team** | Fable | `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md` (numbers + logic), Q&A list | Stress-test the idea against the judges' lens and the owners' four concerns (scale, data quality, "100%", guardrails); rank ≤5 improvements by value/cost/risk; make the F1 call; write the pitch logic and tradeoffs; review seat 1/2 PRs for "is this bloat?" | Ranked list by **19:00**; DECISIONS.md + BUSINESS_IMPACT.md + Q&A by 23:00 |
 
-Swap names freely; keep the file ownership so merges stay clean.
+### Gemini seats (no code changes to `code/src/`; high-value human work)
+| Seat | Tool | Owns (files) | Tasks | Done when |
+|---|---|---|---|---|
+| **4. Evaluator: real-world testing** | Gemini + terminal | `docs/EXTERNAL_EVAL.md` (results table), issue list for seats 1/2 | C1: pick 2–3 small public Python/FastAPI repos; run `ripple scan` on each (commands in `TEAM_GUIDE_STE.md` §6); **label every finding by hand** as real / false positive / unsure with one-line reason; note time and coverage. Also try the UI as a new user and list every confusing word. | Table for 2–3 repos with precision as judged by a human, plus the top 5 false positives sent to seats 1/2 by **22:00** |
+| **5. Storyteller: artifacts** | Gemini + slides + diagram tool | `README.md`, `artifacts/arch/`, `artifacts/demo/DEMO.md`, deck in `docs/`, `docs/PIPELINES.md` | A1–A5: README (template headings), architecture diagram, deck (numbers from EVALUATION.md, story from seat 3), demo script + recording with seat 1 driving, B5 pipeline doc | README complete, diagram committed, deck filled, video link in DEMO.md by **04:00** |
+
+Gemini seats: commit only the files you own (docs, artifacts). Never commit generated text you have not read.
+Do not paste bank-style secrets or teammates' personal data into any AI tool.
 
 ## 4. Timeline
 
 | Time (IST) | Milestone |
 |---|---|
-| 17:00–17:30 | Everyone pulls `ripple-prototype`, runs the tests and the UI (`TEAM_GUIDE_STE.md` §6). |
-| 19:00 | Seat 2 delivers the ranked improvement list; team agrees on scope; F1 decision made. Scope freezes here. |
-| 23:00 | Feature PRs into `ripple-prototype` (seats 3, 4); README + diagram drafts (seat 5); DECISIONS.md (seat 2). |
+| 17:00–17:30 | Everyone pulls `ripple-prototype` and runs the UI. Setup: `python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt`, or with Docker only: `docker build -t ripple . && docker run -p 8080:8080 --env-file .env.example ripple`. Commands: `TEAM_GUIDE_STE.md` §6. |
+| 19:00 | Seat 3 (Fable) delivers the ranked improvement list; team agrees on scope; F1 decision made. Scope freezes here. |
+| 22:00 | Seat 4 sends external-repo results and false positives to seats 1/2. |
+| 23:00 | Feature PRs into `ripple-prototype` (seats 1, 2); README + diagram drafts (seat 5); DECISIONS.md + BUSINESS_IMPACT.md (seat 3). |
 | 01:00 | No new features after this. Bug fixes, eval re-run, numbers into deck/README. |
 | 02:30–03:30 | Record the demo video (seat 5 with seat 1 driving). |
 | 04:30 | Merge to `main`; run self-check. |
