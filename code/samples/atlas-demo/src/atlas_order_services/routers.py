@@ -77,7 +77,7 @@ def get_customer(session: SessionDependency, _: PrincipalDependency, customer_id
 
 
 @router.get("/customers/{customer_id}/summary", response_model=CustomerSummary)
-def get_customer_summary(session: SessionDependency, customer_id: int) -> CustomerSummary:
+def get_customer_summary(session: SessionDependency, _: PrincipalDependency, customer_id: int) -> CustomerSummary:
     return CustomerService().summary(session, customer_id)
 
 
