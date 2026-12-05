@@ -19,7 +19,7 @@ from .store import find_finding, list_scans, load_scan, save_scan
 def _opts(a: argparse.Namespace) -> ScanOptions:
     return ScanOptions(org_pack=a.org_pack, policy_path=a.policy, sarif=[Path(p) for p in (a.import_sarif or [])],
                        memory_home=Path(a.memory) if a.memory else ripple_home() / "memory", scope=a.scope,
-                       use_bandit=not a.no_bandit, persist_drift=a.persist_drift)
+                       use_bandit=not a.no_bandit, persist_drift=a.persist_drift, release=getattr(a, "release", False))
 
 
 def _emit(text: str, out: str | None) -> None:
@@ -37,6 +37,8 @@ def cmd_scan(a: argparse.Namespace) -> int:
     if not repo.is_dir():
         raise ValueError(f"{repo} is not a directory")
     opts = _opts(a)
+    if a.release and (a.staged or a.base or a.head or a.patch or a.head_dir):
+        raise ValueError("--release checks a whole build: give the build's directory, not a change")
     if a.staged:
         patch = subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--no-color"], capture_output=True, text=True, check=True).stdout
         if not patch.strip():
@@ -262,6 +264,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--scope", choices=["changed", "adaptive", "full"], default="adaptive")
     s.add_argument("--format", choices=["md", "json", "sarif", "assessment", "editor"], default="md")
     s.add_argument("--output", "-o")
+    s.add_argument("--release", action="store_true",
+                   help="release gate: scan the whole build and block promotion on any critical/high finding without an approved exception")
     s.add_argument("--policy", help="policy YAML (default .ripple/policy.yaml or built-in)")
     s.add_argument("--no-bandit", action="store_true", help="skip the Bandit adapter")
     s.add_argument("--persist-drift", action="store_true", help="write drift suspensions to memory (use on main, not on PRs)")

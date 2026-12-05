@@ -87,3 +87,7 @@ def test_tests_that_time_out_or_never_run_are_not_proof(atlas_full, monkeypatch)
     monkeypatch.setattr(rem, "run_tests", lambda tree, extra=None: rem.SuiteRun(0, 0, 1, None, "ImportError") if extra else real(tree))
     v = verify_fix(g1, ATLAS, fix, org_pack=ORG)
     assert v.verdict != "VERIFIED" and v.regression_test_failed_before is None, v.notes
+    # "17 passed" but pytest still exited non-zero (a coverage threshold, a plugin): not proof
+    monkeypatch.setattr(rem, "run_tests", lambda tree, extra=None: real(tree, extra) if extra else rem.SuiteRun(17, 0, 0, 59.0, "FAIL Required test coverage of 90% not reached", exit_code=1))
+    v = verify_fix(g1, ATLAS, fix, org_pack=ORG)
+    assert v.verdict == "PARTIAL" and any("exited with code 1" in n for n in v.notes), v.notes

@@ -116,3 +116,11 @@ def test_api_compare_shows_where_context_changes_the_answer(client: TestClient) 
     assert row["ripple"] == "exposed_by_change" and row["plain_scanner_diff"] == "pre_existing"
     full = client.post("/api/scans", json={"repo": "atlas", "use_bandit": False}).json()["scan_id"]
     assert client.get(f"/api/scans/{full}/compare").status_code == 422
+
+
+def test_release_gate_blocks_a_legacy_high_the_pr_gate_does_not(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("RIPPLE_HOME", str(tmp_path))
+    assert main(["scan", str(ATLAS), "--org-pack", ORG, "--no-bandit", "-o", str(tmp_path / "a.md")]) == 0
+    assert main(["scan", str(ATLAS), "--org-pack", ORG, "--no-bandit", "--release", "-o", str(tmp_path / "b.md")]) == 1
+    assert "Release gate" in (tmp_path / "b.md").read_text(encoding="utf-8")
+    assert main(["scan", str(ATLAS), "--release", "--patch", str(patch_path("candidate-b.patch"))]) == 2

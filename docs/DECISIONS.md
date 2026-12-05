@@ -76,6 +76,11 @@ Problem owners: Infrastructure Engineering & Architecture, Cloud Platform Engine
 - **Rejected:** blocking on any high in the repo.
 - **Why:** blocking teams on old debt kills adoption and gets the gate switched off.
 - **Rollout:** observe ("would have blocked") → warn → block. Scanner errors follow `on_error`.
+- **Release gate (separate):** `ripple scan --release` checks the whole build before promotion and blocks on any
+  critical/high, legacy included, unless a valid approved exception covers it (FAQ Q11: builds with critical/high
+  findings must not be promoted). Developers are not blocked by debt they did not cause, and debt cannot ship
+  silently either: it needs a fix or a named, time-limited exception. On Atlas the corrected candidate B passes the PR
+  gate and is held at release by the old catalog-search SQL injection until Ripple's verified fix is applied.
 
 ### 2.9 Prove fixes; never apply them
 - Fix templates for SQLi, missing auth, sensitive logging and path traversal.

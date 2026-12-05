@@ -369,6 +369,7 @@ class SuiteRun:
     coverage: float | None
     tail: str
     timed_out: bool = False
+    exit_code: int | None = None   # pytest's own verdict: 0 only when every test passed and no plugin failed the run
 
     @property
     def complete(self) -> bool:
@@ -388,7 +389,7 @@ def run_tests(tree: Path, extra: list[str] | None = None) -> SuiteRun:
     out = proc.stdout + proc.stderr
     count = lambda word: int(m.group(1)) if (m := re.search(rf"(\d+) {word}", out)) else 0  # noqa: E731
     cov = float(m.group(1)) if (m := re.search(r"Total coverage: ([\d.]+)%", out)) else None
-    return SuiteRun(count("passed"), count("failed"), count("error"), cov, "\n".join(out.strip().splitlines()[-6:]))
+    return SuiteRun(count("passed"), count("failed"), count("error"), cov, "\n".join(out.strip().splitlines()[-6:]), exit_code=proc.returncode)
 
 
 def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None = None, base_patch: str | None = None,
@@ -434,7 +435,10 @@ def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None =
             notes.append(f"existing tests on the fixed code: {passed} passed, {failed} failed" + (f", coverage {coverage}%" if coverage is not None else ""))
         if failed:
             notes.append(suite.tail)
-        suite_proven = suite.complete
+        suite_proven = suite.complete and suite.exit_code == 0
+        if suite.complete and not failed and suite.exit_code != 0:
+            # e.g. a coverage threshold or a plugin failed the run although no test failed: pytest did not succeed
+            notes.append(f"pytest exited with code {suite.exit_code} although no test failed; behaviour preservation not proven")
     else:
         notes.append("no test suite found: behaviour preservation not proven")
     fail_before = pass_after = None
@@ -450,7 +454,8 @@ def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None =
             if a.complete and (a.failed or a.errors):
                 pass_after = False
         else:
-            fail_before, pass_after = b.failed > 0, a.passed > 0 and a.failed == 0 and a.errors == 0
+            fail_before = b.failed > 0
+            pass_after = a.passed > 0 and a.failed == 0 and a.errors == 0 and a.exit_code == 0
             notes.append(f"regression test {fix.regression_path}: {'fails' if fail_before else 'does NOT fail'} on the vulnerable code, "
                          f"{'passes' if pass_after else 'does NOT pass'} on the fix")
     elif not fix.regression_test:

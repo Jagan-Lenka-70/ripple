@@ -152,6 +152,13 @@ def step_full(env: Env) -> dict[str, Any]:
         checks.append(_check("Evidence and remediation for the top finding", first.evidence and first.remediation.summary,
                              f"{_where(first)}. Remediation: {first.remediation.summary}",
                              "\n".join(f"- {e.kind}: {e.detail}" for e in first.evidence)))
+    # Promotion policy: a build that still holds a critical/high finding is not released, even one no PR caused.
+    rel = full_scan(env.atlas, ScanOptions(org_pack=env.org, memory_home=env.memory, release=True))
+    checks.append(_check("The release gate stops a build that contains a critical or high finding",
+                         rel.gate is not None and rel.gate.verdict == "BLOCK" and r.gate is not None and r.gate.verdict != "BLOCK",
+                         f"`ripple scan --release`: {rel.gate.verdict if rel.gate else '?'} on " + "; ".join(rel.gate.blocking if rel.gate else [])
+                         + f". The same build without --release reports and does not block ({r.gate.verdict if r.gate else '?'}): "
+                         "pull requests are blocked only for what they cause, promotion for anything left in the build."))
     return {"checks": checks, "scans": [_saved(env, r, "full scan")],
             "summary": f"{len(r.findings)} findings in {r.duration_ms:.0f} ms"}
 

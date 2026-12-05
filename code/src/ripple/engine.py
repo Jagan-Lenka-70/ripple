@@ -56,6 +56,9 @@ class ScanOptions:
     scope: str = "adaptive"
     use_bandit: bool = True
     persist_drift: bool = False
+    # Release gate: the whole build is checked, and every critical/high finding blocks promotion (legacy ones too)
+    # unless a valid approved exception covers it. The PR gate blocks only what the change caused.
+    release: bool = False
     repo_name: str | None = None
     provenance: dict[str, Any] | None = None
 
@@ -174,6 +177,8 @@ def full_scan(repo: Path, opts: ScanOptions | None = None) -> ScanResult:
     started = datetime.now(UTC).isoformat(timespec="seconds")
     packs = load_packs(repo, opts.org_pack)
     policy = load_policy(opts.policy_path, repo)
+    if opts.release:
+        policy = {**policy, "block_on_baseline": True, "mode": "block", "_release": True}
     index = RepoIndex(repo, packs)
     errors: list[str] = []
     coverage = _coverage(index, None)

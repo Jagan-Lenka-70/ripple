@@ -81,7 +81,12 @@ def evaluate(
     else:
         verdict = "PASS"
     if blocking:
-        reasons.append(f"{len(blocking)} change-related critical/high finding(s) with confidence ≥ medium and no approved exception")
+        reasons.append(f"{len(blocking)} critical/high finding(s) in the build with confidence ≥ medium and no approved exception: "
+                       "promotion is blocked until each is fixed or covered by an approved, time-limited exception"
+                       if full_mode and policy.get("block_on_baseline") else
+                       f"{len(blocking)} change-related critical/high finding(s) with confidence ≥ medium and no approved exception")
+    if policy.get("_release"):
+        reasons.insert(0, "Release gate: the whole build is checked, including findings that existed before this change")
     if mode == "observe" and would_block:
         reasons.append("observe mode: this build WOULD have been blocked")
     if verdict == "WARN" and not blocking and len(warnings) > legacy:

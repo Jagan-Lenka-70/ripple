@@ -111,6 +111,7 @@ APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http:
 Command line, on the organisers' sample (`code/samples/atlas`):
 ```bash
 ORG=code/samples/org-packs/atlas.yaml
+python -m ripple scan code/samples/atlas --org-pack $ORG --release                                     # release gate: whole build, legacy highs block promotion
 python -m ripple scan code/samples/atlas --org-pack $ORG                                               # full scan
 python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack $ORG   # diff scan: BLOCK
 python -m ripple scan . --staged                                   # the staged change, before it is committed

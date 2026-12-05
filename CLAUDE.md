@@ -72,7 +72,7 @@ code/samples/patches/       our extra patches (candidate C, D, counter-case, mem
 code/samples/polyglot/      third sample (Node, Java, Go, C#) for the other-language rules; code/ide/vscode-extension is the VS Code extension (docs/IDE.md)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 205 tests, offline (~45 s locally)
+code/test/                  pytest suite: 208 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -81,6 +81,7 @@ plan/                       design docs from the earlier planning session (00–
 # local (Python 3.14 venv at .venv)
 PYTHONPATH=code/src .venv/bin/python -m pytest -q -p no:cacheprovider
 PYTHONPATH=code/src .venv/bin/python -m ripple scan code/samples/atlas --org-pack code/samples/org-packs/atlas.yaml
+PYTHONPATH=code/src .venv/bin/python -m ripple scan code/samples/atlas --org-pack code/samples/org-packs/atlas.yaml --release   # release gate, exit 1 = BLOCK
 PYTHONPATH=code/src .venv/bin/python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack code/samples/org-packs/atlas.yaml   # exit 1 = BLOCK
 PYTHONPATH=code/src .venv/bin/python -m ripple fix F-xxxx --repo code/samples/atlas --patch <same patch> --org-pack … --verify
 PYTHONPATH=code/src .venv/bin/python -m ripple fix F-xxxx --repo code/samples/atlas --org-pack … --candidate their.patch   # prove a fix written by a person or an AI agent
@@ -106,7 +107,10 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
   A suite that times out, runs no test, or a regression test that errors is never counted as proof.
 - Fixes written outside Ripple (`fix --candidate`): on G1, a fix that strips `--` and `;` passes all 17 repo tests but FAILS
   (finding still reported, regression test still fails); a hand-written bound-parameter fix is VERIFIED.
-  Samples: `code/samples/patches/fix-candidate-*.patch`.
+  Samples: `code/samples/patches/fix-candidate-*.patch`. VERIFIED also needs pytest to exit 0 (a failed coverage threshold is not proof).
+- Two gates: the PR gate blocks what a change caused; the release gate (`scan --release`) blocks promotion on any critical/high left
+  in the build. On Atlas the corrected candidate B passes the PR gate, is held at release by the legacy G1 SQLi, and is released
+  after Ripple's verified fix (`scripts/e2e.sh` step 5b).
 - Unseen-repo test (`test_generality.py`): a new unauthenticated SQLi in a tiny FastAPI app gets BLOCK.
 - Second sample (`flask-ledger`): before `learn` 1 of 3 seeded weaknesses found; after one imported finding and one approval 3 of 3,
   and the repeated mistake is blocked (`docs/LEARN.md`).

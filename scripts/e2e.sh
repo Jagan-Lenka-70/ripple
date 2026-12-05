@@ -53,7 +53,7 @@ while :; do
   (cd "$FIXED" && patch -s -p1 < "$OUT/fix-$round.patch") || fail "the verified fix for $FID did not apply"
 done
 
-step "5. Corrected change (candidate B plus Ripple's fixes): re-scan and release gate"
+step "5. Corrected change (candidate B plus Ripple's fixes): re-scan and PR gate"
 "$PY" -m ripple scan "$ATLAS" --head-dir "$FIXED" --org-pack "$ORG" --format md -o "$OUT/comment-fixed.md" >/dev/null 2>&1
 code=$?
 [ "$code" -eq 0 ] || fail "expected the corrected change to pass the gate (exit 0), got exit $code"
@@ -61,6 +61,20 @@ sed -n '1,3p' "$OUT/comment-fixed.md"
 "$PY" -m ripple scan "$ATLAS" --patch "$GOOD" --org-pack "$ORG" --format md -o "$OUT/comment-a.md" >/dev/null 2>&1 \
   || fail "the organisers' own corrected version (candidate A) should also pass"
 echo "the organisers' own corrected version (candidate A) also passes"
+
+step "5b. Release gate: the whole corrected build, legacy findings included"
+# The PR gate blocks what a change caused. Promotion is stricter: no critical/high may ship without a fix or an approved exception.
+"$PY" -m ripple scan "$FIXED" --release --org-pack "$ORG" --format json -o "$OUT/release-1.json" >/dev/null 2>&1
+code=$?
+[ "$code" -eq 1 ] || fail "expected the release gate to block the legacy SQL injection (exit 1), got exit $code"
+read -r SID FID WHAT < <("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); b=d['gate']['blocking'][0].split(' @ ')[0].split(); print(d['scan_id'], b[0], '_'.join(b[2:]))" "$OUT/release-1.json")
+echo "release BLOCKED by a legacy finding the PR gate rightly did not block: $FID ${WHAT//_/ }"
+"$PY" -m ripple fix "$FID" --scan "$SID" --repo "$FIXED" --org-pack "$ORG" --verify -o "$OUT/release-fix.patch" 2>/dev/null | sed -n '/^VERIFICATION/,$p'
+[ "${PIPESTATUS[0]}" -eq 0 ] || fail "the fix for $FID was not VERIFIED"
+(cd "$FIXED" && patch -s -p1 < "$OUT/release-fix.patch") || fail "the verified fix for $FID did not apply"
+"$PY" -m ripple scan "$FIXED" --release --org-pack "$ORG" --format md -o "$OUT/release-2.md" >/dev/null 2>&1 \
+  || fail "expected the release gate to pass once the legacy finding is fixed"
+echo "release gate passes: no critical/high finding left in the build"
 
 step "6. Deploy check: start the corrected build and call its health route"
 RUN="$FIXED"
