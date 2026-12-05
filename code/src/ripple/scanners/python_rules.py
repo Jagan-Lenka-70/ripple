@@ -18,6 +18,7 @@ from ..models import EvidenceItem, Finding
 
 SQL_WORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|WHERE|ORDER BY|FROM|JOIN|VALUES)\b", re.I)
 PATH_READS = {"read_text", "read_bytes", "open", "write_text", "write_bytes", "unlink", "send_file", "FileResponse"}
+DOTTED_NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)+")
 PATH_CALLS = {"open", "send_file", "FileResponse", "send_from_directory"}
 URL_PARAM = re.compile(r"(?i)(url|uri|target|callback|webhook|endpoint|destination)")
 HTTP_PREFIXES = ("requests.", "httpx.", "urllib.request", "urlopen", "aiohttp.", "http.client", "session.post", "client.post", "client.get")
@@ -269,6 +270,31 @@ def _origin_text(tainted: list[str], fn: FunctionInfo) -> str:
     return " and ".join(parts)
 
 
+def _names_outside(expr: ast.AST, cleaners: set[str]) -> list[str]:
+    """Names used in ``expr``, not counting those passed through a cleaning call such as secure_filename()."""
+    if isinstance(expr, ast.Call) and (_call_name(expr.func) or "").split(".")[-1] in cleaners:
+        return []
+    if isinstance(expr, ast.Name):
+        return [expr.id]
+    return [name for child in ast.iter_child_nodes(expr) for name in _names_outside(child, cleaners)]
+
+
+def _cleaned_locals(nodes: list[ast.AST], deps: dict[str, set[str]], cleaners: set[str]) -> set[str]:
+    """Locals whose every assignment is a cleaned value (``name = secure_filename(upload.filename)``), possibly
+    combined with values that do not come from the caller."""
+    assigns = [n for n in nodes if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
+    clean: set[str] = set()
+    for _ in range(3):
+        for name in {a.targets[0].id for a in assigns} - clean:
+            values = [a.value for a in assigns if a.targets[0].id == name]
+            others = [[n for n in _names_outside(v, cleaners) if n != name] for v in values]
+            cleaned_once = any(len(_names_outside(v, cleaners)) < len([n for n in ast.walk(v) if isinstance(n, ast.Name)]) or any(n in clean for n in o)
+                               for v, o in zip(values, others, strict=True))
+            if cleaned_once and all(not deps.get(n) or n in clean for o in others for n in o):
+                clean.add(name)
+    return clean
+
+
 def _caller_text(tainted: list[str], fn: FunctionInfo) -> str:
     own_request = any(p.name == "request" for p in fn.params)
     return ", ".join("request data" if t == "request" and not own_request else t for t in tainted)
@@ -385,19 +411,26 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
     if contained:
         return
     built: dict[str, tuple[int, list[str]]] = {}
+    cleaners = index.packs.path_cleaners()
+    clean = _cleaned_locals(nodes, deps, cleaners)
+
+    def taint(*exprs: ast.AST) -> list[str]:
+        names = [n for e in exprs for n in _names_outside(e, cleaners) if n not in clean]
+        return sorted(set().union(*[deps.get(n, set()) for n in names] or [set()]))
+
     for node in nodes:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             v = node.value
             if isinstance(v, ast.BinOp) and isinstance(v.op, ast.Div):
-                tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(v.right) if isinstance(n, ast.Name)] or [set()]))
+                tainted = taint(v.right)
                 if tainted:
                     built[node.targets[0].id] = (node.lineno, tainted)
             if isinstance(v, ast.Call) and (_call_name(v.func) or "").endswith("path.join"):
-                tainted = sorted(set().union(*[deps.get(n.id, set()) for a in v.args[1:] for n in ast.walk(a) if isinstance(n, ast.Name)] or [set()]))
+                tainted = taint(*v.args[1:])
                 if tainted:
                     built[node.targets[0].id] = (node.lineno, tainted)
             if isinstance(v, (ast.JoinedStr, ast.BinOp)) and not (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Div)) and _is_path_build(v) and _looks_like_path(v):
-                tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(v) if isinstance(n, ast.Name)] or [set()]))
+                tainted = taint(v)
                 if tainted:
                     built[node.targets[0].id] = (node.lineno, tainted)
     file_calls = PATH_CALLS | index.packs.sinks("path_traversal")
@@ -413,7 +446,7 @@ def _rule_path(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[F
             target = node.args[0].id
         elif (callee in file_calls or any(full == n or full.endswith("." + n) for n in file_calls if "." in n)) and node.args and _is_path_build(node.args[0]):
             # the path is built in place: open(ROOT + name), send_file("/srv/files/" + request.args["name"])
-            tainted = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
+            tainted = taint(node.args[0])
             if tainted:
                 target = f"<inline:{node.lineno}>"
                 built[target] = (node.lineno, tainted)
@@ -497,6 +530,8 @@ def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[
     builtin = {fam: set(py.get(key, [])) for fam, key in (("cmdi", "command_sinks"), ("code_injection", "code_sinks"), ("deserialization", "deserialization_sinks"))}
     profile = {fam: index.packs.sinks(fam) - builtin.get(fam, set()) for fam in ("cmdi", "code_injection", "deserialization", "ssrf")}
     weak = set(py.get("weak_hashes", []))
+    templates = set(py.get("template_sinks", []))
+    deps: dict[str, set[str]] | None = None
     for node in [n for n in _walk_own(fn.node) if isinstance(n, ast.Call)]:
         name = _call_name(node.func) or ""
         kw = {k.arg: k.value for k in node.keywords if k.arg}
@@ -514,10 +549,20 @@ def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[
             family, detail = "deserialization", f"{name}() deserialises untrusted bytes"
         elif name == "yaml.load" and "Safe" not in ast.unparse(kw.get("Loader", ast.Constant(""))):
             family, detail = "deserialization", "yaml.load() without SafeLoader"
+        elif name.split(".")[-1] in templates and first_dynamic:
+            deps = deps if deps is not None else _param_deps(fn)
+            origin = sorted(set().union(*[deps.get(n.id, set()) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)] or [set()]))
+            if origin:
+                family, detail = "code_injection", f"{name}() renders template text built from {_origin_text(origin, fn)} (server-side template injection)"
         elif learned and first_dynamic:
             family, detail = learned[0], f"{name}() with a dynamic argument ({index.packs.sink_evidence(*learned) or 'sink named in the repository profile'})"
         elif name.split(".")[-1] in weak and name.startswith("hashlib") and not (isinstance(kw.get("usedforsecurity"), ast.Constant) and kw["usedforsecurity"].value is False):
             family, detail = "weak_hash", f"{name}() used without usedforsecurity=False"
+        elif name.split(".")[-1] == "decode" and (
+                (isinstance(kw.get("verify"), ast.Constant) and kw["verify"].value is False)
+                or (isinstance(kw.get("options"), ast.Dict) and any(isinstance(k, ast.Constant) and k.value == "verify_signature" and isinstance(v, ast.Constant) and v.value is False
+                                                                    for k, v in zip(kw["options"].keys, kw["options"].values, strict=False)))):
+            family, detail = "signature_check_off", f"{name}() decodes a token with signature verification switched off"
         elif isinstance(kw.get("verify"), ast.Constant) and kw["verify"].value is False:
             family, detail = "tls_verify_off", f"{name}(verify=False) disables certificate checks"
         elif name.endswith(".run") and isinstance(kw.get("debug"), ast.Constant) and kw["debug"].value is True:
@@ -544,9 +589,12 @@ def _module_secrets(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for t in targets:
+            if isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant) and isinstance(t.slice.value, str):
+                t = ast.copy_location(ast.Name(id=t.slice.value), t)   # app.config["SECRET_KEY"] = "..."
             if not isinstance(t, ast.Name) or not pattern.search(t.id) or exclude.search(t.id):
                 continue
-            literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= 8 and " " not in n.value]
+            literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= 8 and " " not in n.value
+                        and not DOTTED_NAME.fullmatch(n.value)]   # a dotted module path is a setting, not a credential
             if not literals:
                 continue
             table = isinstance(node.value, ast.Dict)

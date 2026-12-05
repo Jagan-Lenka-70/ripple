@@ -267,7 +267,8 @@ def guard_candidates(index: RepoIndex, profile: dict[str, Any]) -> tuple[list[di
         if refusal:
             parts.append(f"refuses the request ({refusal[1]}) at {refusal[2]}:{refusal[0]}")
         elif by_name:
-            parts.append("its code is not in this repository, so no refusal was checked; recognised by name only")
+            parts.append("no refusal found in its code or one call below it; recognised by name only" if defined
+                         else "its code is not in this repository, so no refusal was checked; recognised by name only")
         entry = {"name": name, "kind": row["kind"], "routes": used, "of": len(handlers), "evidence": "; ".join(parts),
                  "status": (in_profile[name].get("status", "in effect") if name in in_profile else "proposed"),
                  "in_profile": name in in_profile, "recognised_today": bool(index.packs.auth_guard_for(name))}

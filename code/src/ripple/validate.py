@@ -23,6 +23,14 @@ def validate(findings: list[Finding], index: RepoIndex) -> None:
             f.actionability.verdict = "likely_non_actionable"
             f.actionability.reasons.append("Test or fixture code: not part of the deployed service.")
             f.disposition = "non_actionable"
+        deploy_dirs = set(index.packs.web.get("deploy_time_directories", []))
+        if f.rule_family in CODE_FAMILIES and deploy_dirs & set(f.location.file.split("/")[:-1]) and f.actionability.verdict == "actionable":
+            where = next(d for d in f.location.file.split("/")[:-1] if d in deploy_dirs)
+            f.actionability.verdict = "likely_non_actionable"
+            f.actionability.reasons.append(f"Deploy-time script (under {where}/): it runs when the schema is migrated, with values written in the script, not with request data.")
+            f.disposition = "non_actionable"
+            f.exploitability.reachable = False
+            continue
         if f.rule_family in ROUTE_FAMILIES:
             _route_finding(f, index)
             continue

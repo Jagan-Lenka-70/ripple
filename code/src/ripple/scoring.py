@@ -21,7 +21,7 @@ AC = {"L": 0.77, "H": 0.44}
 PR_U = {"N": 0.85, "L": 0.62, "H": 0.27}
 UI = {"N": 0.85, "R": 0.62}
 CIA = {"H": 0.56, "L": 0.22, "N": 0.0}
-ROUTE_CONTEXT = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "missing_auth", "missing_authz", "probe_exposure", "weak_hash", "tls_verify_off"}
+ROUTE_CONTEXT = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf", "missing_auth", "missing_authz", "probe_exposure", "weak_hash", "tls_verify_off", "signature_check_off"}
 
 
 def roundup(value: float) -> float:

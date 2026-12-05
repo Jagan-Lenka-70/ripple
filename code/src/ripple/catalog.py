@@ -80,6 +80,9 @@ CATALOG: dict[str, RuleMeta] = {
                           "Use SHA-256+ for integrity and a password KDF (bcrypt/argon2/scrypt) for passwords.", "crypto"),
     "tls_verify_off": RuleMeta("tls_verify_off", "TLS Certificate Verification Disabled", "CWE-295", "A04:2025 Cryptographic Failures", 0.6,
                                "H", "N", "H", "H", "N", "N", "N", "Remove verify=False; trust the corporate CA bundle instead.", "crypto"),
+    "signature_check_off": RuleMeta("signature_check_off", "Token Signature Verification Disabled", "CWE-347", "A04:2025 Cryptographic Failures", 0.6,
+                                    "L", "N", "H", "H", "N", "N", "N",
+                                    "Verify the token's signature with the expected key and algorithm; never decode with verification off.", "crypto"),
     "debug_enabled": RuleMeta("debug_enabled", "Debug Mode Enabled", "CWE-489", "A02:2025 Security Misconfiguration", 0.5, "L", "N", "L", "N", "N", "N", "N",
                               "Drive debug from configuration and default it to off.", "config", tuple(CONFIG_CONTROLS)),
     "iac_wildcard_policy": RuleMeta("iac_wildcard_policy", "Over-permissive Access Policy (wildcard)", "CWE-732", "A02:2025 Security Misconfiguration", 0.6,
@@ -118,7 +121,7 @@ CWE_FAMILY = {
     "CWE-89": "sqli", "CWE-78": "cmdi", "CWE-95": "code_injection", "CWE-94": "code_injection", "CWE-502": "deserialization",
     "CWE-22": "path_traversal", "CWE-918": "ssrf", "CWE-532": "sensitive_logging", "CWE-798": "hardcoded_secret",
     "CWE-259": "hardcoded_secret", "CWE-306": "missing_auth", "CWE-862": "missing_authz", "CWE-639": "missing_authz", "CWE-327": "weak_hash", "CWE-328": "weak_hash",
-    "CWE-295": "tls_verify_off", "CWE-489": "debug_enabled", "CWE-732": "iac_wildcard_policy",
+    "CWE-295": "tls_verify_off", "CWE-347": "signature_check_off", "CWE-489": "debug_enabled", "CWE-732": "iac_wildcard_policy",
 }
 
 # What a caller gains. "{who}" is filled from the finding's reachability (see impact_for).
@@ -137,6 +140,7 @@ IMPACT: dict[str, str] = {
     "probe_exposure": "If the gateway routes this probe publicly, an anonymous caller learns service and dependency state.",
     "weak_hash": "Values protected by this hash can be forged or recovered with modest effort.",
     "tls_verify_off": "A party on the network path could read or alter this connection without detection.",
+    "signature_check_off": "{who} could present a token they wrote themselves and be treated as any user.",
     "debug_enabled": "Debug output can disclose stack traces and settings to callers.",
     "iac_wildcard_policy": "A compromised workload could act on every resource the wildcard covers.",
     "iac_open_ingress": "The service is reachable from any internet address, not only from the gateway.",
@@ -165,6 +169,7 @@ VERIFY: dict[str, str] = {
     "probe_exposure": "The probe does not answer from outside the internal network, or the gateway owner confirms it is not routed.",
     "weak_hash": "The code path uses SHA-256 or stronger (a password KDF for passwords), and stored values are migrated.",
     "tls_verify_off": "A connection to a host with an untrusted certificate fails.",
+    "signature_check_off": "A token whose payload or signature was altered is rejected.",
     "debug_enabled": "With default configuration the service starts with debug off.",
     "iac_wildcard_policy": "The policy lists specific actions and resources, and the workload's tests still pass.",
     "iac_open_ingress": "A connection from outside the allowed ranges is refused.",

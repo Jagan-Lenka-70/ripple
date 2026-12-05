@@ -106,6 +106,12 @@ class Packs:
                 return f"{self.org_path}: {family} sink `{name}` ({entry.get('status', 'approved')}: {entry['evidence']})"
         return None
 
+    def path_cleaners(self) -> set[str]:
+        """Calls whose result is safe to join to a directory: the built-in list plus the profile's CWE-22 sanitisers."""
+        names = set(self.python.get("path_sanitizers", []))
+        names |= {str(e["function"]).split(".")[-1] for e in self.org.get("sanitizers", []) if _in_effect(e) and e.get("cwe") == "CWE-22"}
+        return names
+
     def is_destination_policy(self, qualname: str) -> bool:
         return any(qualname.endswith(p["function"]) for p in self.org.get("destination_policies", []))
 

@@ -430,6 +430,8 @@ class RepoIndex:
                 self.unknown_decorators.add(p.dependency)
         candidates += self._decorator_guards(fn)
         candidates += self._class_guards(fn)
+        if not candidates:
+            candidates += self._inline_guard(fn)
         auth_level, auth_ev = _strongest(candidates) or (None, None)
         user_inputs = [
             p for p in fn.params
@@ -440,6 +442,15 @@ class RepoIndex:
             params=fn.params, dependencies=deps, auth_level=auth_level, auth_evidence=auth_ev,
             router_var=router_var, response_model=response_model, user_inputs=user_inputs,
         ))
+
+    def _inline_guard(self, fn: FunctionInfo) -> list[tuple[str, str]]:
+        """A sign-in check written in the handler itself: a top-level ``if`` on ``<user>.is_authenticated``
+        (Django, Flask-Login). The handler does its work on one branch and turns the caller away on the other."""
+        attributes = set(self.packs.web.get("inline_auth_attributes", []))
+        for stmt in fn.node.body:
+            if isinstance(stmt, ast.If) and any(isinstance(n, ast.Attribute) and n.attr in attributes for n in ast.walk(stmt.test)):
+                return [("authenticated", f"{fn.file}:{stmt.lineno} the handler checks `{ast.unparse(stmt.test)[:60]}` before doing its work")]
+        return []
 
     def _decorator_guards(self, fn: FunctionInfo) -> list[tuple[str, str]]:
         """Decorators on a handler that are authentication guards (``@login_required``, an in-house ``@requires_x``)."""

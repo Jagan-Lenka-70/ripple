@@ -35,6 +35,10 @@ def scan_routes(index: RepoIndex, files: set[str] | None = None) -> list[Finding
         siblings = [r for r in index.routes if r is not route and r.file == route.file and r.router_var == route.router_var]
         guarded = [r for r in siblings if r.requires_auth]
         docs = _requirement_docs(index, route)
+        # Guarded siblings are a convention only when they are the majority; a few guarded pages among many
+        # public ones say nothing about this route.
+        if len(guarded) * 2 < len(siblings):
+            guarded = []
         if not guarded and not docs:
             continue
         ev = [EvidenceItem(kind="auth", file=route.file, line=route.line, detail=f"{route.key} declares no authentication dependency", code=index.line(route.file, fn.start))]
@@ -178,8 +182,13 @@ def _probe(index: RepoIndex, route: Route) -> Finding:
 
 
 def _requirement_docs(index: RepoIndex, route: Route) -> list[tuple[str, int, str]]:
+    # The document must name this route: its path as a whole token, and specific enough to mean this route
+    # ("/" or "/about" appear in any document).
     tail = route.path.split("/api/")[-1]
-    pat = re.compile(re.escape(route.path) + "|" + re.escape(tail))
+    names = [p for p in {route.path, tail} if len([s for s in p.split("/") if s and not s.startswith("{")]) >= 2 and len(p) >= 8]
+    if not names:
+        return []
+    pat = re.compile("|".join(r"(?<![\w/{}-])" + re.escape(p) + r"(?![\w/{}-])" for p in sorted(names, key=len, reverse=True)))
     out = []
     for info in index.files.values():
         if info.language != "docs":
