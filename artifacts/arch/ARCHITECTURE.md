@@ -90,8 +90,8 @@ code is not reported as new.
 
 ## Security controls
 - No network access at scan time or in tests; the advisory list is a bundled snapshot.
-- Diff paths are checked so a patch cannot write outside the working copy; the API only opens repositories and
-  patches inside the samples folder.
+- Diff paths are checked so a patch cannot write outside the working copy; the API only opens the bundled samples
+  and repositories uploaded to the instance, and never executes uploaded code.
 - Fixes are applied to a temporary copy and verified; Ripple never changes the repository. A person commits.
 - Decisions are append-only and hash-chained; waiving a critical or high finding needs a second approver.
 - The container runs as a non-root user.

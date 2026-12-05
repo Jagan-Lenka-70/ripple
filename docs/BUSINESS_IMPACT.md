@@ -65,7 +65,7 @@ These are **estimates**, not measurements. Each line shows the formula, so finan
 - **Existing tools:** unchanged. Ripple imports their SARIF.
 - **Configuration:** a YAML org pack (in-house auth decorators, sanitizers, approved destinations), about 3 lines per item, reviewed in a PR.
 - **Infrastructure:** none new. Decisions live in the repo. Runs offline.
-- **Model risk:** none. No AI model makes or changes a verdict.
+- **Model risk:** low. No AI model makes or changes a verdict, status, score or gate. The optional local model can only send a finding to a person for a manual check (`docs/MODEL_EVAL.md`).
 
 ## Pilot plan (4 weeks, one team)
 | Weeks | Mode | What happens | Measures |

@@ -35,7 +35,7 @@ from .policy import evaluate, load_policy
 from .scanners.api_rules import scan_authorization, scan_routes
 from .scanners.external import import_sarif, run_bandit
 from .scanners.iac_rules import scan_iac
-from .scanners.pattern_rules import scan_patterns
+from .scanners.pattern_rules import route_counts, scan_patterns
 from .scanners.python_rules import scan_python
 from .scanners.sca import scan_dependencies
 from .scoring import score
@@ -112,8 +112,9 @@ def _coverage(index: RepoIndex, analysed: set[str] | None) -> Coverage:
             lang["analysed"] += 1
     cov.files_total = len(index.files)
     cov.files_analysed = (len(index.files) if analysed is None else len(analysed)) - sum(cov.not_analysed.values())
-    cov.routes = len(index.routes)
-    cov.routes_with_auth = sum(1 for r in index.routes if r.requires_auth)
+    other, other_guarded = route_counts(index)          # Express-style and Spring routes, read by the statement rules
+    cov.routes = len(index.routes) + other
+    cov.routes_with_auth = sum(1 for r in index.routes if r.requires_auth) + other_guarded
     cov.edges_resolved, cov.edges_unresolved = index.edges_resolved, index.edges_unresolved
     cov.packs_matched = index.packs.matched + ([] if index.packs.explicit_auth else ["auth detection: name heuristics (no org pack auth_guards)"]) \
         + ([f"{len(index.packs.proposed)} proposed profile entr{'y' if len(index.packs.proposed) == 1 else 'ies'} not in effect ({', '.join(index.packs.proposed[:4])})"] if index.packs.proposed else [])
@@ -133,6 +134,20 @@ def _finish(findings: list[Finding], policy: dict[str, Any], memory: MemoryStore
         exceptions = memory.annotate(findings, index, repo, suspended)
     findings.sort(key=lambda f: (-f.risk_score, f.location.file, f.location.start_line))
     return exceptions
+
+
+def _supporting_context(findings: list[Finding]) -> None:
+    """Where no context item is linked (a full scan, or a finding from the baseline), name what the verdict rests on:
+    every place the evidence points to other than the finding's own line, and the path from the entry point."""
+    for f in findings:
+        if f.context_used:
+            continue
+        seen: list[str] = []
+        for e in f.evidence:
+            if e.file and (e.file, e.line) != (f.location.file, f.location.start_line):
+                seen.append(f"{e.kind}: {e.file}{':' + str(e.line) if e.line else ''}")
+        seen += [f"path: {step}" for step in f.exploitability.attack_path]
+        f.context_used = list(dict.fromkeys(seen))
 
 
 @functools.cache
@@ -167,6 +182,7 @@ def full_scan(repo: Path, opts: ScanOptions | None = None) -> ScanResult:
     name = opts.repo_name or repo.resolve().name
     exceptions = _finish(findings, policy, memory, index, name)
     coverage.scanner_errors = errors
+    _supporting_context(findings)
     gate = evaluate(findings, policy, full_mode=True, errors=errors, exceptions=exceptions, not_analysed=coverage.not_analysed)
     result = ScanResult(scan_id=f"S-{uuid.uuid4().hex[:8]}", mode="full", repo=name, revision=tree_hash(index), started_at=started,
                         duration_ms=round((time.perf_counter() - t0) * 1000, 1), findings=findings, coverage=coverage, gate=gate)
@@ -234,6 +250,7 @@ def diff_scan(base_dir: Path, *, patch_text: str | None = None, head_dir: Path |
     exceptions = _finish(findings, policy, memory, head, name, suspended)
     _link_context(findings, plan.items)
     coverage.scanner_errors = errors
+    _supporting_context(findings)
     gate = evaluate(findings, policy, full_mode=False, errors=errors, exceptions=exceptions, not_analysed=coverage.not_analysed)
     surface = attack_surface(base, head, diff, findings)
     plan.stats.planning_ms = plan.stats.planning_ms

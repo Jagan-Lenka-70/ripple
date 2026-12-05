@@ -1,7 +1,7 @@
 """Requirement walkthrough: each mandatory scenario of the problem statement, run on the bundled sample.
 
-Every step calls the same engine the scans use and returns the checks it made, so one screen (the
-Walkthrough tab) or one command (``ripple walkthrough``) shows what was asked for, what ran and what
+Every step calls the same engine the scans use and returns the checks it made, so one command
+(``ripple walkthrough``) shows what was asked for, what ran and what
 came back. Nothing here is recorded output: a check that fails is returned as failed.
 """
 
@@ -25,6 +25,7 @@ from typing import Any
 
 import yaml
 
+from . import context
 from .diffmode import apply_diff, copy_tree, parse_diff, workdir
 from .engine import ScanOptions, _tree_diff, diff_scan, full_scan
 from .models import CHANGE_RELATED, Finding, ScanResult
@@ -141,7 +142,8 @@ def step_full(env: Env) -> dict[str, Any]:
         _check("False alarms are explained, not hidden", labelled["traps_identified"] == labelled["traps"],
                f"{labelled['traps_identified']} of {labelled['traps']} false-alarm traps marked likely non-actionable with the reason; {len(explained)} findings in all carry that verdict. "
                f"{len(asks)} findings ask the engineer one question instead of guessing."),
-        _check("Findings are prioritised by severity, confidence and exploitability", bool(top),
+        _check("Findings are prioritised by severity, confidence and exploitability",
+               bool(top) and [f.id for f in r.findings] == [f.id for f in sorted(r.findings, key=lambda f: -f.risk_score)] and top[0].severity.cvss_score >= r.findings[-1].severity.cvss_score,
                "; ".join(f"{f.priority} {f.severity.level} (CVSS {f.severity.cvss_score}, confidence {f.confidence.level}): {_where(f)}" for f in top)),
         _check("Every finding has the required output", len(complete) == len(r.findings),
                f"{len(complete)} of {len(r.findings)} findings have type, severity, confidence, location, status, evidence and a recommended remediation."),
@@ -167,6 +169,13 @@ def step_diff(env: Env) -> dict[str, Any]:
     changed_files = {c.file for c in b.context_items if c.kind == "changed_hunk"}
     example = next((c for c in items if c.kind in {"auth", "sibling_route", "requirement_doc"}), items[0] if items else None)
     statuses = Counter(_status(f.change_status.value) for f in b.findings)
+    # The sample fits the budget, so run the same change once more with a third of it to show what the limit does.
+    full_budget, context.MAX_ITEMS = context.MAX_ITEMS, 12
+    try:
+        tight = diff_scan(env.atlas, patch_text=env.patch("candidate-b.patch"), opts=opts, patch_name="candidate-b.patch")
+    finally:
+        context.MAX_ITEMS = full_budget
+    ts = tight.context_stats
     checks = [
         _check("The correct change passes", a.gate and a.gate.verdict == "PASS", f"candidate-a.patch: gate {a.gate.verdict if a.gate else 'n/a'} in {a.duration_ms:.0f} ms"),
         _check("The flawed change is stopped", b.gate and b.gate.verdict == "BLOCK",
@@ -179,8 +188,12 @@ def step_diff(env: Env) -> dict[str, Any]:
                f"{len(changed_files)} files changed; {cs.files_in_scope} of {cs.files_total} files read ({cs.loc_in_scope} of {cs.loc_total} lines)." if cs else ""),
         _check("Every piece of context has a reason", items and all(c.rationale for c in items),
                ", ".join(f"{n} {k}" for k, n in kinds.most_common()) + (f". Example: {example.file} — {example.rationale}" if example else "")),
-        _check("The context is bounded, and anything left out is listed", cs is not None,
-               f"{cs.items} items read; {cs.pruned} left out by the budget. Each item left out is listed with the reason." if cs else ""),
+        _check("The context is bounded, and anything left out is listed",
+               cs is not None and 0 < cs.items <= context.MAX_ITEMS and ts is not None and ts.items <= 12 and ts.pruned > 0
+               and len(tight.pruned) == ts.pruned and all(p.reason for p in tight.pruned)
+               and tight.gate is not None and b.gate is not None and sorted(tight.gate.blocking) == sorted(b.gate.blocking),
+               (f"{cs.items} items read within the budget of {context.MAX_ITEMS} items and {context.MAX_LOC} lines; {cs.pruned} left out. "
+                f"With the budget cut to 12 items: {ts.items} read, {ts.pruned} left out and each one listed with its reason; the same findings still block.") if cs and ts else ""),
         _check("The attack-surface change is stated", b.attack_surface and b.attack_surface.verdict, b.attack_surface.verdict if b.attack_surface else ""),
     ]
     return {"checks": checks, "scans": [_saved(env, a, "candidate A"), _saved(env, b, "candidate B")],
@@ -353,7 +366,7 @@ def step_pipeline(env: Env) -> dict[str, Any]:
     health, anonymous = _deploy(head)
     blocked = first.gate is not None and first.gate.verdict == "BLOCK"
     checks = [
-        _check("Code submission and build-time scan", True, f"candidate-b.patch scanned in {first.duration_ms:.0f} ms"),
+        _check("Code submission and build-time scan", first.mode == "diff" and bool(first.findings) and first.gate is not None, f"candidate-b.patch scanned in {first.duration_ms:.0f} ms"),
         _check("A build with critical or high findings is not promoted", blocked and first.gate.exit_code == 1,
                f"gate {first.gate.verdict}, exit status {first.gate.exit_code}: " + "; ".join(first.gate.blocking) if first.gate else ""),
         _check("Developer feedback is produced for the pull request and for the code-scanning view", bool(comment.strip()) and bool(results),

@@ -97,10 +97,23 @@ def _fix_sqli(f: Finding, index: RepoIndex) -> Fix:
     new_body = re.sub(r'f"[^"\n]*\{\w+\}[^"\n]*"', to_bind, new_body)
     if not params:
         raise NoTemplate("could not locate interpolated values to bind")
+    bound = new_body
     # pass the parameters where the statement executes
     new_body = re.sub(r"\.from_statement\((\w+)\)\.all\(\)", lambda m: f".from_statement({m.group(1)}).params({_kw(params)}).all()", new_body)
     new_body = re.sub(r"session\.execute\((\w+)\)", lambda m: f"session.execute({m.group(1)}, {{{_dict(params)}}})", new_body)
     new_body = re.sub(r"session\.execute\(text\((\"[^\"]*\")\)\)", lambda m: f"session.execute(text({m.group(1)}), {{{_dict(params)}}})", new_body)
+    if new_body == bound:
+        # Not SQLAlchemy: a DB-API cursor or connection. The values go in a dictionary; the placeholder style is the driver's.
+        style = _dbapi_style(text)
+        if style is None:
+            raise NoTemplate("the statement runs through a database API Ripple has no fix template for; bind the values with that driver's placeholders")
+        if style == "pyformat":
+            for name in params:
+                new_body = re.sub(rf":{name}\b", f"%({name})s", new_body)
+        with_values = re.sub(r"\.(execute|executemany)\(\s*((?:\"[^\"\n]*\")|[A-Za-z_]\w*)\s*\)", lambda m: f".{m.group(1)}({m.group(2)}, {{{_dict(params)}}})", new_body)
+        if with_values == new_body:
+            raise NoTemplate("could not find where the statement is executed, so no patch is proposed")
+        new_body = with_values
     new_text = "".join(src_lines[:fn.start - 1]) + new_body + "".join(src_lines[fn.end:])
     patch = _udiff(rel, text, new_text)
     # router parameter type: a path id typed `str` while siblings use int
@@ -108,6 +121,15 @@ def _fix_sqli(f: Finding, index: RepoIndex) -> Fix:
     test = _regression_test_sqli(f, index)
     return Fix(patch=patch, summary=f"Bind {', '.join(params)} as named parameters in {fn.short}() instead of interpolating them into SQL",
                regression_test=test[1] if test else None, regression_path=test[0] if test else None)
+
+
+def _dbapi_style(source: str) -> str | None:
+    """Placeholder style of the database driver the file imports: named (:name) or pyformat (%(name)s)."""
+    if re.search(r"^\s*(?:import|from)\s+sqlite3\b", source, re.M):
+        return "named"
+    if re.search(r"^\s*(?:import|from)\s+(?:psycopg2?|pymysql|MySQLdb|mysql\.connector)\b", source, re.M):
+        return "pyformat"
+    return None
 
 
 def _kw(params: dict[str, str]) -> str:

@@ -56,7 +56,7 @@ def _secret(decl: str, quote: str = "\"") -> re.Pattern[str]:
 
 RULES = {
     "JS": [
-        Rule("sqli", "RIPPLE-JS-SQLI", _r(r"`[^`]*" + SQL_WORD + r"[^`]*\$\{[^`]*`|[\"'][^\"']*" + SQL_WORD + r"[^\"']*[\"']\s*\+\s*[A-Za-z_$]"),
+        Rule("sqli", "RIPPLE-JS-SQLI", _r(r"`[^`]*" + SQL_WORD + r"[^`]*\$\{(?!\s*[\d.]+\s*\})[^`]*`|\"[^\"]*" + SQL_WORD + r"[^\"]*\"\s*\+\s*[A-Za-z_$]|'[^']*" + SQL_WORD + r"[^']*'\s*\+\s*[A-Za-z_$]"),
              "SQL statement built from a variable (template literal or string concatenation)", "sql-string"),
         Rule("cmdi", "RIPPLE-JS-CMDI", _r(r"\b(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+|[A-Za-z_$][\w$.]*\s*[,)])"),
              "Shell command built from a variable and run through child_process", "child_process.exec", needs=_r(r"child_process")),
@@ -211,9 +211,19 @@ def _routes(kind: str, rel: str, lines: list[str]) -> list[Route]:
     return _js_routes(rel, lines) if kind == "JS" else _java_routes(rel, lines) if kind == "JAVA" else []
 
 
+def _sources(index: RepoIndex) -> dict[str, tuple[str, list[str]]]:
+    return {info.rel: (LANGUAGES[info.language], info.text.splitlines()) for info in index.files.values()
+            if info.language in LANGUAGES and not any(len(line) > 2000 for line in info.text.splitlines()[:5])}     # skip minified bundles
+
+
+def route_counts(index: RepoIndex) -> tuple[int, int]:
+    """(routes read, routes with a guard) in the languages these rules read routes for."""
+    found = [r for rel, (kind, lines) in _sources(index).items() for r in _routes(kind, rel, lines)]
+    return len(found), sum(1 for r in found if r.guard)
+
+
 def scan_patterns(index: RepoIndex, files: set[str] | None = None) -> list[Finding]:
-    sources = {info.rel: (LANGUAGES[info.language], info.text.splitlines()) for info in index.files.values()
-               if info.language in LANGUAGES and not any(len(line) > 2000 for line in info.text.splitlines()[:5])}     # skip minified bundles
+    sources = _sources(index)
     routes = {rel: _routes(kind, rel, lines) for rel, (kind, lines) in sources.items()}
     out: list[Finding] = []
     for rel, (kind, lines) in sources.items():

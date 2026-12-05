@@ -230,6 +230,8 @@ def create_scan(req: ScanRequest) -> dict[str, Any]:
             r = diff_scan(repo, patch_text=p.read_text(encoding="utf-8"), opts=opts, patch_name=p.name)
         else:
             r = full_scan(repo, opts)
+    except FileNotFoundError as exc:
+        raise HTTPException(422, f"the diff does not apply to this repository: {exc}") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     save_scan(_home(), r)
@@ -332,14 +334,20 @@ def fix(scan_id: str, finding_id: str, req: FixRequest) -> dict[str, Any]:
     from .remediate import NoTemplate, propose_fix, verify_fix
     from .store import find_finding, load_scan
 
-    scan = load_scan(_home(), scan_id)
-    f = find_finding(scan, finding_id)
+    try:
+        scan = load_scan(_home(), scan_id)
+        f = find_finding(scan, finding_id)
+    except (FileNotFoundError, KeyError, ValueError) as exc:
+        raise HTTPException(404, str(exc).strip("'")) from exc
     repo = _repo(scan.repo)
     base_patch, own_patch = _patch_of(scan)
     target = repo
     if base_patch:
         target = workdir() / "head"
-        apply_diff(repo, parse_diff(base_patch), target)
+        try:
+            apply_diff(repo, parse_diff(base_patch), target)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(422, f"the change no longer applies to the repository: {exc}") from exc
     try:
         proposal = propose_fix(f, target, _org_pack(scan.repo))
     except NoTemplate as exc:

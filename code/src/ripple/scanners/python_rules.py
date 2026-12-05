@@ -247,12 +247,20 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
         seen_sources.add(id(source))
         interpolated = _names(values)
         sanitized = {n: allow[n] for n in interpolated if n in allow}
-        tainted = sorted(set().union(*[deps.get(n, set()) for n in interpolated if n not in sanitized] or [set()]))
+        # A value passed through int(), float(), bool() or UUID() cannot carry SQL text. Neither can a module constant.
+        cast = set(interpolated) - set(_names([v for v in values if not (isinstance(v, ast.Call) and (_call_name(v.func) or "").split(".")[-1] in NUMERIC_CASTS)]))
+        constants = {n: line for n, line in _module_constants(info).items() if n in interpolated and n not in deps and n not in local_strings}
+        harmless = set(sanitized) | cast | set(constants)
+        tainted = sorted(set().union(*[deps.get(n, set()) for n in interpolated if n not in harmless] or [set()]))
         evidence = [EvidenceItem(kind="code", file=info.rel, line=call.lineno, detail=f"Query text built with {', '.join(interpolated) or 'dynamic values'} interpolated into SQL passed to {name}()", code=index.line(info.rel, call.lineno))]
         if ":" in const and re.search(r":[a-zA-Z_]\w*", const):
             evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=call.lineno, detail="Other values in this statement are bound parameters (:name)"))
         for var, (mapping, line) in sanitized.items():
             evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=line, detail=f"`{var}` is selected from the fixed mapping `{mapping}` (constant values only)", code=index.line(info.rel, line)))
+        for var in sorted(cast):
+            evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=call.lineno, detail=f"`{var}` is converted to a number or identifier type before it is interpolated"))
+        for var, line in constants.items():
+            evidence.append(EvidenceItem(kind="sanitizer", file=info.rel, line=line, detail=f"`{var}` is a module constant with a fixed value", code=index.line(info.rel, line)))
         if origin:
             evidence.append(origin)
         if tainted:
@@ -272,7 +280,26 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
             )
             f.actionability.assumptions.append(f"value_from_allowlist({fn.short}, {', '.join(interpolated)})")
             f.disposition = "false_positive"
+        elif interpolated and set(interpolated) <= harmless:
+            f.actionability.verdict = "likely_non_actionable"
+            f.actionability.reasons.append(f"Every interpolated value ({', '.join(interpolated)}) is a fixed constant, a value from a fixed allow-list, or converted to a number first.")
+            f.disposition = "false_positive"
         yield f
+
+
+NUMERIC_CASTS = {"int", "float", "bool", "UUID", "Decimal"}
+
+
+def _module_constants(info: FileInfo) -> dict[str, int]:
+    """Module-level names assigned once to a string or number literal."""
+    if info.tree is None:
+        return {}
+    seen: dict[str, list[ast.Assign]] = {}
+    for node in info.tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            seen.setdefault(node.targets[0].id, []).append(node)
+    return {name: nodes[0].lineno for name, nodes in seen.items()
+            if len(nodes) == 1 and isinstance(nodes[0].value, ast.Constant) and isinstance(nodes[0].value.value, (str, int, float))}
 
 
 def _origin_text(tainted: list[str], fn: FunctionInfo) -> str:

@@ -96,6 +96,7 @@ cd codeiton26-uc10-t49
 # Docker (expected path)
 docker build -t ripple .
 docker run --rm --env-file .env.example -p 8080:8080 ripple        # UI and API at http://localhost:8080
+docker run --rm --env-file .env.example -p 8080:8080 -v ripple-data:/tmp/ripple ripple   # the same, keeping scans and decisions between runs
 docker run --rm --network=none -e HOME=/tmp ripple python -m pytest -q -p no:cacheprovider   # tests, offline
 ```
 
@@ -114,13 +115,13 @@ python -m ripple scan code/samples/atlas --org-pack $ORG                        
 python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack $ORG   # diff scan: BLOCK
 python -m ripple scan . --staged                                   # the staged change, before it is committed
 python -m ripple scan . --base origin/main --head HEAD             # a branch, in CI
-python -m ripple fix F-xxxx --scan S-xxxx --verify                 # patch plus proof
+python -m ripple fix F-xxxx --scan S-xxxx --repo code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack $ORG --verify   # patch plus proof; ids come from the scan above
 python -m ripple fix F-xxxx --scan S-xxxx --candidate their.patch  # prove a fix a developer or an AI agent wrote
 python -m ripple learn . --from findings.sarif                     # write the repository profile; learn from a missed finding
 python -m ripple learn . --approve staff_only --by "A. Reviewer"   # a person approves a proposed entry by name
 python -m ripple eval -o docs/EVALUATION.md --verify-fixes         # the evaluation
 python -m ripple walkthrough --all                                 # every mandatory scenario, with each check listed
-scripts/e2e.sh                                                     # the whole flow, locally
+scripts/e2e.sh                                                     # the whole flow, from a checkout (the script is not in the image)
 ```
 Exit status: 0 = PASS or WARN, 1 = BLOCK, 2 = usage or runtime error.
 
@@ -235,7 +236,8 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - The optional local model (finding review, and sink labels in `learn`) was run live once, with Qwen 3.5 9B in
   LM Studio on a 16 GB laptop: 6 of 6 review questions answered in 48 s, and one sink label proposed in 4 s. Two
   of the six review notes misstated a fact from the evidence they were given, which is why the notes stay
-  advisory. This was one run, not an evaluation of the model ([`docs/LEARN.md`](docs/LEARN.md)).
+  advisory. After the prompt was changed to code only, the same six took 97 s and all came back "likely real".
+  These were single runs; the measurements are in [`docs/MODEL_EVAL.md`](docs/MODEL_EVAL.md) and [`docs/LEARN.md`](docs/LEARN.md).
 - Decisions, trade-offs and the questions we asked the problem owners: [`docs/DECISIONS.md`](docs/DECISIONS.md).
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 

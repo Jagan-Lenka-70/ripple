@@ -54,6 +54,12 @@ def validate(findings: list[Finding], index: RepoIndex) -> None:
             f.evidence.append(EvidenceItem(kind="dataflow", file=fn.file, line=fn.start,
                                            detail=f"{NO_PATH_FOUND} {fn.short}() was found. The call graph follows names, so dynamic dispatch, "
                                                   "registries and framework callbacks it does not know are not seen: this is not proof that the code is unreachable"))
+            if f.rule_family in CODE_FAMILIES and f.actionability.verdict == "actionable" and not index.callers.get(fn.qualname):
+                f.actionability.verdict = "needs_context"
+                f.disposition = "needs_context"
+                f.actionability.reasons.append(f"Nothing in the repository calls {fn.short}().")
+                f.actionability.confirmation_question = (f"Is {fn.short}() still used, for example by a job, a script or dynamic dispatch? "
+                                                         "If it is, fix it; if not, remove it.")
             continue
         _apply_chains(f, fn, chains, index)
 

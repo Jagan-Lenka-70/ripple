@@ -67,6 +67,6 @@ docker run --rm --env-file .env.example -e LLM_PROVIDER=local -e LLM_BASE_URL=ht
 ```
 
 Analyse the Atlas sample. Under "Model and manual check" the model is asked, without a click, about each finding
-the detectors could not settle, about 8 seconds per finding on a 16 GB laptop. The table shows its answer and
+the detectors could not settle, 10 to 16 seconds per finding on a 16 GB laptop. The table shows its answer and
 whether the finding goes to a person. The gate, the statuses and the scores stay the same. Say on camera that the notes are a draft:
 in our live run two of six misstated a fact (`docs/LEARN.md`).
