@@ -433,5 +433,82 @@ def check_assumption(a: Assumption, index: RepoIndex, finding: Finding | None) -
         route = next((r for r in index.routes if r.key == p["route"]), None)
         if route is None:
             return None, f"route {p['route']} not found"
-        return bool(route.auth_level), f"auth={route.auth_level}"
+        return route.requires_auth, f"auth={route.auth_level}"
     return None, "manual assumption: needs human confirmation"
+
+
+# ---------------------------------------------------------------- reusable schema + reviewable export
+SCHEMA_ID = "https://ripple.local/schemas/decision-record.schema.json"
+
+
+def decision_schema() -> dict[str, Any]:
+    """JSON Schema (2020-12) of one decision record, generated from the model the module validates with."""
+    s = Decision.model_json_schema(mode="serialization")
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": SCHEMA_ID,
+            "title": "Ripple decision record",
+            "description": ("One version of an engineering decision about a finding (or an imported precedent). Records are "
+                            "append-only in decisions.jsonl; each stored line also carries prev_hash, chain_hash and recorded_at "
+                            "from the ledger. A decision never changes a status or suppresses a finding."),
+            **{k: v for k, v in s.items() if k != "title"}}
+
+
+def _md(text: Any) -> str:
+    return str(text if text is not None else "-").replace("|", "\\|").replace("\n", " ")
+
+
+def export_markdown(store: MemoryStore, today: date | None = None) -> str:
+    """A reviewable view of the decision memory: who decided what, who approved, when it expires, and why it still holds."""
+    today = today or date.today()
+    cur = store.current()
+    decisions = [d for d in cur.values() if d.kind == "decision"]
+    precedents = [d for d in cur.values() if d.kind == "precedent"]
+    history: dict[str, list[Decision]] = {}
+    for d in store.all_versions():
+        history.setdefault(d.decision_id, []).append(d)
+    ok1, msg1 = store.ledger.verify()
+    ok2, msg2 = store.audit.verify()
+    queue = store.review_queue()
+
+    out = ["# Decision memory", "",
+           f"Exported {today.isoformat()} from `{store.home.name}/decisions.jsonl`. Schema: `code/schemas/decision-record.schema.json`.", "",
+           f"- Integrity: decisions {'✅' if ok1 else '❌'} {msg1}; audit {'✅' if ok2 else '❌'} {msg2}",
+           f"- {len(decisions)} decision(s), {len(precedents)} precedent(s) from other systems (context only, never applied)",
+           f"- {len(queue)} decision(s) need human review", ""]
+    if queue:
+        out += ["## Needs review", "", "| Decision | Status | Reason |", "|---|---|---|"]
+        out += [f"| {d.decision_id} | {d.status} | {_md(d.status_reason)} |" for d in queue]
+        out.append("")
+    out += ["## Decisions", "", "| Decision | Disposition | Status | Finding | Author → approver | Valid until | Checks |",
+            "|---|---|---|---|---|---|---|"]
+    for d in decisions:
+        where = d.pattern.get("rule_family") or d.finding_id or "-"
+        days = f" ({(d.valid_until - today).days} d left)" if d.valid_until and d.valid_until >= today else ""
+        auto = sum(1 for a in d.assumptions if a.check.get("type") != "manual")
+        out.append(f"| {d.decision_id} | {d.disposition} | {d.status} | {_md(where)} | {_md(d.author)} → {_md(d.approver)} | "
+                   f"{d.valid_until or '-'}{days} | {auto} automatic / {len(d.assumptions) - auto} manual |")
+    for d in decisions:
+        out += ["", f"### {d.decision_id}: {d.disposition.replace('_', ' ')} ({d.status})", "",
+                f"- **Why:** {_md(d.rationale)}"]
+        if d.status_reason:
+            out.append(f"- **Status reason:** {_md(d.status_reason)}")
+        if d.links_to:
+            out.append(f"- **Reuses:** {d.links_to}")
+        sc = d.scope
+        out.append(f"- **Scope:** repos {', '.join(sc.repos) or 'any'}; paths {', '.join(sc.path_globs)}"
+                   + (f"; severity at decision {d.severity_at_decision}" if d.severity_at_decision else ""))
+        for a in d.assumptions:
+            how = "a person confirms it" if a.check.get("type") == "manual" else "machine-checked on every scan"
+            out.append(f"- **Assumption {a.id}** (`{a.check.get('type')}`, {how}): {_md(a.description)}")
+        for e in d.evidence:
+            out.append(f"- **Evidence** ({e.type}): `{_md(e.value)}`" + (f" hash {e.content_hash}" if e.content_hash else ""))
+        if d.fix:
+            out.append(f"- **Fix memory:** {_md(d.fix.summary)} · verified: {'yes' if d.fix.verified else 'no'}"
+                       + (f" · {_md(d.fix.outcome)}" if d.fix.outcome else ""))
+        versions = history.get(d.decision_id, [])
+        if len(versions) > 1:
+            out.append("- **History:** " + " → ".join(f"v{v.version} {v.status}" for v in versions))
+    if precedents:
+        out += ["", "## Precedents from other systems", "", "| Record | System | Pattern | Disposition | Verification |", "|---|---|---|---|---|"]
+        out += [f"| {_md(p.source_record or p.decision_id)} | {_md(p.scope.system)} | {_md(p.pattern.get('rule_family') or p.pattern.get('cwe'))} | "
+                f"{p.disposition} | {_md(p.verification_status)} |" for p in precedents]
+    return "\n".join(out) + "\n"

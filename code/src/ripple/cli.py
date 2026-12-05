@@ -184,6 +184,18 @@ def cmd_memory(a: argparse.Namespace) -> int:
         for line in seed_atlas_memory(store.home, atlas, a.org_pack, atlas / "participant_reference" / "historical_findings.csv"):
             print(line)
         return 0
+    if a.mem_cmd in ("export", "schema"):
+        from .memory import decision_schema, export_markdown
+
+        text = (json.dumps(decision_schema(), indent=2) + "\n" if a.mem_cmd == "schema"
+                else export_markdown(store) if a.format == "md"
+                else json.dumps([d.model_dump(mode="json") for d in store.current().values()], indent=2) + "\n")
+        if a.output:
+            Path(a.output).write_text(text, encoding="utf-8")
+            print(f"wrote {a.output}")
+        else:
+            sys.stdout.write(text)
+        return 0
     raise SystemExit(f"unknown memory command {a.mem_cmd}")
 
 
@@ -264,6 +276,11 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_parser("list")
     ms.add_parser("queue")
     ms.add_parser("verify", help="verify the hash chains")
+    x = ms.add_parser("export", help="reviewable export of the decision memory (Markdown or JSON)")
+    x.add_argument("--format", choices=["md", "json"], default="md")
+    x.add_argument("-o", "--output")
+    x = ms.add_parser("schema", help="print the JSON Schema of a decision record")
+    x.add_argument("-o", "--output")
     x = ms.add_parser("seed-demo", help="seed the Atlas demo decisions D1-D5")
     x.add_argument("repo")
     m.set_defaults(func=cmd_memory)

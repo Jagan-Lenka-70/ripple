@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ripple.local/schemas/decision-record.schema.json",
+  "title": "Ripple decision record",
+  "description": "One version of an engineering decision about a finding (or an imported precedent). Records are append-only in decisions.jsonl; each stored line also carries prev_hash, chain_hash and recorded_at from the ledger. A decision never changes a status or suppresses a finding.",
+  "$defs": {
+    "Assumption": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "check": {
+          "additionalProperties": true,
+          "title": "Check",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "check"
+      ],
+      "title": "Assumption",
+      "type": "object"
+    },
+    "DecisionScope": {
+      "properties": {
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Repos",
+          "type": "array"
+        },
+        "path_globs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Path Globs",
+          "type": "array"
+        },
+        "environments": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Environments",
+          "type": "array"
+        },
+        "system": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System"
+        }
+      },
+      "title": "DecisionScope",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "properties": {
+        "type": {
+          "enum": [
+            "file_ref",
+            "test",
+            "ticket",
+            "link",
+            "control_id",
+            "comment"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anchor"
+        },
+        "content_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Hash"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "FixRecord": {
+      "properties": {
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "patch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Patch"
+        },
+        "regression_test": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regression Test"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outcome"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "FixRecord",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "kind": {
+      "default": "decision",
+      "enum": [
+        "decision",
+        "precedent"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "links_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Links To"
+    },
+    "finding_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finding Fingerprint"
+    },
+    "finding_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finding Id"
+    },
+    "pattern": {
+      "additionalProperties": true,
+      "title": "Pattern",
+      "type": "object"
+    },
+    "disposition": {
+      "enum": [
+        "true_positive_fix_required",
+        "fixed",
+        "false_positive",
+        "mitigated_by_control",
+        "accepted_risk",
+        "needs_context",
+        "not_applicable"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "rationale": {
+      "title": "Rationale",
+      "type": "string"
+    },
+    "comments": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Comments",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceRef"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "assumptions": {
+      "items": {
+        "$ref": "#/$defs/Assumption"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "scope": {
+      "$ref": "#/$defs/DecisionScope"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid Until"
+    },
+    "severity_at_decision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Severity At Decision"
+    },
+    "author": {
+      "title": "Author",
+      "type": "string"
+    },
+    "approver": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approver"
+    },
+    "status": {
+      "default": "active",
+      "enum": [
+        "active",
+        "suspended",
+        "expired",
+        "superseded",
+        "revoked",
+        "pending_approval"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "status_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Status Reason"
+    },
+    "fix": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FixRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source_record": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Record"
+    },
+    "verification_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verification Status"
+    }
+  },
+  "required": [
+    "decision_id",
+    "disposition",
+    "rationale",
+    "author"
+  ],
+  "type": "object"
+}
