@@ -2,7 +2,7 @@
 
 ![Ripple architecture](architecture.png)
 
-Source for the diagram: [`architecture.svg`](architecture.svg). Module map and commands: [`CLAUDE.md`](../../CLAUDE.md).
+Source for the diagram: [`architecture.svg`](architecture.svg). The repository layout is at the end of this file; commands are in the [`README`](../../README.md).
 
 ## Components and data flow
 | Step | Module | What it does |
@@ -98,3 +98,42 @@ code is not reported as new.
 - Decisions are append-only and hash-chained; waiving a critical or high finding needs a second approver.
 - The container runs as a non-root user.
 - The optional local model is off by default and advisory only.
+
+## Repository layout
+```
+code/src/ripple/            the package (PYTHONPATH=code/src)
+  models.py                 Pydantic contracts used everywhere (Finding, ScanResult, GateResult…)
+  index.py                  RepoIndex: files, functions, call graph, routes + auth level (FastAPI, Starlette, Flask, Django, OpenAPI operationId)
+  packs/                    fastapi.yaml, web.yaml (Flask/Django/request sources), python.yaml (sinks, cleaners), advisories.json (offline SCA snapshot)
+  scanners/                 python_rules, api_rules (missing auth vs siblings/docs, missing authorisation vs neighbours), iac_rules,
+                            sca (pip, Maven, Gradle, npm, system packages), external (Bandit, SARIF),
+                            pattern_rules (JavaScript, TypeScript, Java: statements, routes, guards, callers one deep; Go, C#: statements)
+  learn.py                  `ripple learn`: profile proposals, the ratchet from missed findings, approval, model labels
+  structure.py              "does this code refuse a request?" (401/403/permission error/redirect to login), shared by learn and api_rules
+  model_review.py           optional local-model reviewer notes (off by default)
+  validate.py               reachability chains, taint stitching, lookup-guard mitigation
+  scoring.py                CVSS 3.1, confidence, priority/SLA
+  correlate.py              merge duplicate findings across tools
+  context.py                diff-mode context planner
+  classify.py               the seven statuses + caused_by + attack-surface summary
+  diffmode.py               diff parsing/applying (path-escape checks), git export
+  engine.py                 full_scan(), diff_scan(), cached baseline under $RIPPLE_HOME/cache
+  memory.py, ledger.py      decision memory, drift, applicability, hash chain, audit log
+  policy.py, policy_default.yaml   gate
+  remediate.py              fix templates + regression-test templates (sqli, missing_auth, logging, path; one-line fixes for tls, debug, weak hash, yaml, token signature) + verify_fix()
+  reports.py                PR-comment markdown, SARIF 2.1.0, JSON, assessment worksheet (organisers' template)
+  store.py                  scans saved under $RIPPLE_HOME/scans
+  trends.py                 the Trends screen: counts over the saved scans (`/api/trends`)
+  cli.py / __main__.py      `python -m ripple …`
+  api.py + web/             FastAPI app + vanilla JS UI (Analyse, Decision memory, Trends, Audit). Analyse takes a bundled sample or an uploaded zip, and a pasted diff; the result is laid out as the pipeline stages
+  demo.py                   seeds Atlas decisions D1–D5 (used by UI button, eval, tests)
+  evaluate.py               `ripple eval` → docs/EVALUATION.md
+  walkthrough.py            `ripple walkthrough` (terminal only): each mandatory scenario, run live, with its checks
+code/samples/atlas/         organisers' sample repo — NEVER EDIT
+code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
+code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
+code/samples/polyglot/      third sample (Node, Java, Go, C#) for the other-language rules; code/ide/vscode-extension is the VS Code extension (docs/IDE.md)
+code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
+code/eval/ground_truth.yaml our labels (with reasons) for Atlas
+code/test/                  pytest suite: 218 tests, offline (~45 s locally)
+```

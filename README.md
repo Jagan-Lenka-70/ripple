@@ -78,8 +78,8 @@ decisions, and the gate lets the build through.
 ## Architecture
 Diagram: [`artifacts/arch/architecture.png`](artifacts/arch/architecture.png) ·
 design notes: [`artifacts/arch/ARCHITECTURE.md`](artifacts/arch/ARCHITECTURE.md) ·
-presentation: [`docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx`](docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx) ·
-module map and commands: [`CLAUDE.md`](CLAUDE.md).
+presentation: [`docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx`](docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx).
+The repository layout is at the end of the design notes.
 
 A repository index (files, functions, call graph, routes and their authorisation level) is built from the code and
 from knowledge packs. A full scan analyses everything; a diff scan applies the change in a working copy, lets the
