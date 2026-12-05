@@ -15,6 +15,7 @@ from typing import Any
 
 from .catalog import CATALOG, VERIFY, impact_for
 from .models import CHANGE_RELATED, ConfidenceFactor, Finding
+from .validate import NO_PATH_FOUND
 
 AV = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}
 AC = {"L": 0.77, "H": 0.44}
@@ -122,8 +123,8 @@ def _confidence(f: Finding) -> None:
         factors.append(ConfidenceFactor(name="taint_to_request_input", delta=0.2, evidence="request input reaches the sink (stitched across calls)"))
     if exp.reachable and f.rule_family in ROUTE_CONTEXT:
         factors.append(ConfidenceFactor(name="reachable", delta=0.1, evidence=f"entry point(s): {', '.join(exp.entry_points[:3])}"))
-    if exp.reachable is False and f.rule_family in ROUTE_CONTEXT:
-        factors.append(ConfidenceFactor(name="no_entry_path", delta=-0.2, evidence="no call path from an entry point"))
+    if f.rule_family in ROUTE_CONTEXT and (exp.reachable is False or any(e.detail.startswith(NO_PATH_FOUND) for e in f.evidence)):
+        factors.append(ConfidenceFactor(name="no_entry_path_found", delta=-0.2, evidence="no call path from an entry point was found"))
     if f.rule_family == "missing_auth":
         if any(e.kind == "doc" for e in f.evidence):
             factors.append(ConfidenceFactor(name="requirement_says_auth", delta=0.15, evidence="a requirement document names this route with authentication"))

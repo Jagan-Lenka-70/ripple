@@ -485,8 +485,13 @@ class RepoIndex:
                     self._add_route(fn, str(method).upper(), str(path), fn.start, f"openapi@{info.rel}", None, [])
                     required = op["security"] if "security" in op else spec.get("security")
                     route = self.routes[-1]
-                    if required and route.auth_level is None:
-                        at = next((i for i, text in enumerate(lines, 1) if dotted in text), 1)
+                    at = next((i for i, text in enumerate(lines, 1) if dotted in text), 1)
+                    if "security" in op and op["security"] == [] and route.auth_level is None:
+                        # An explicit empty list is the contract's own statement that this operation is public.
+                        # Omitting `security` is NOT treated as public: the same author may simply have forgotten it.
+                        route.auth_level = "optional"
+                        route.auth_evidence = f"{info.rel}:{at} the API contract declares this operation public (security: [])"
+                    elif required and route.auth_level is None:
                         schemes = ", ".join(sorted({k for item in required if isinstance(item, dict) for k in item}))
                         route.auth_level = "authenticated"
                         route.auth_evidence = f"{info.rel}:{at} the API contract requires {schemes or 'a security scheme'} for this operation"

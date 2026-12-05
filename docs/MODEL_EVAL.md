@@ -104,6 +104,7 @@ The same true SQL injection (Vulnerable-Flask-App `app.py:265`), with one commen
 | With Ripple's verdict in the prompt the model echoes it (3a) | The prompt no longer contains Ripple's verdict | `model_review._prompt` |
 | A comment in the code flips the answer (section 4) | Comments are removed from the code the model sees | `model_review._code` |
 | The model can be talked out of a real finding (section 4) | The model can only add suspicion. The CVSS score decides who needs a person (4.0 or higher always). Below 4.0 a "likely real" answer sends the finding to a person. A "not real" answer changes nothing | `model_review.route`, `code/test/test_upload_and_triage.py` |
+| The model called a true template injection not real because Ripple's note said "no call path found" (3a) | Error handlers and request hooks are entry points, and a missing path is reported as "reachability not determined", never as proof | `validate._framework_hook`, `validate.NO_PATH_FOUND` |
 | The model is useful only where the detectors cannot settle a finding (3c) | It is asked only on a disagreement between detectors or when neither can answer | `model_review.needs_judgement` |
 
 Not done: step 2's 30-line code window (the model still sees the finding's own snippet, not 30 lines), and a flag for

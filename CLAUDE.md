@@ -83,6 +83,7 @@ PYTHONPATH=code/src .venv/bin/python -m pytest -q -p no:cacheprovider
 PYTHONPATH=code/src .venv/bin/python -m ripple scan code/samples/atlas --org-pack code/samples/org-packs/atlas.yaml
 PYTHONPATH=code/src .venv/bin/python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack code/samples/org-packs/atlas.yaml   # exit 1 = BLOCK
 PYTHONPATH=code/src .venv/bin/python -m ripple fix F-xxxx --repo code/samples/atlas --patch <same patch> --org-pack … --verify
+PYTHONPATH=code/src .venv/bin/python -m ripple fix F-xxxx --repo code/samples/atlas --org-pack … --candidate their.patch   # prove a fix written by a person or an AI agent
 PYTHONPATH=code/src .venv/bin/python -m ripple memory --org-pack code/samples/org-packs/atlas.yaml seed-demo code/samples/atlas
 PYTHONPATH=code/src .venv/bin/python -m ripple eval -o docs/EVALUATION.md --verify-fixes
 PYTHONPATH=code/src APP_PORT=8080 .venv/bin/python -m ripple.api      # UI at http://localhost:8080
@@ -102,6 +103,10 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
   case 3 is a conflict; fix memory D5 is shown on candidate B's SQLi.
 - Fix verifier: 5/5 fixes VERIFIED (G1 SQLi, G3 logging, candidate-B SQLi, candidate-B auth, candidate-C exposed path traversal).
   Each one: finding gone on rescan, repo tests pass (~93% coverage), generated regression test fails before and passes after.
+  A suite that times out, runs no test, or a regression test that errors is never counted as proof.
+- Fixes written outside Ripple (`fix --candidate`): on G1, a fix that strips `--` and `;` passes all 17 repo tests but FAILS
+  (finding still reported, regression test still fails); a hand-written bound-parameter fix is VERIFIED.
+  Samples: `code/samples/patches/fix-candidate-*.patch`.
 - Unseen-repo test (`test_generality.py`): a new unauthenticated SQLi in a tiny FastAPI app gets BLOCK.
 - Second sample (`flask-ledger`): before `learn` 1 of 3 seeded weaknesses found; after one imported finding and one approval 3 of 3,
   and the repeated mistake is blocked (`docs/LEARN.md`).

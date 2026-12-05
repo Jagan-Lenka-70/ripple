@@ -60,3 +60,30 @@ def test_exposed_path_traversal_fix_is_verified() -> None:
     assert fix.regression_path and fix.regression_path.endswith("_traversal.py")
     v = verify_fix(f, ATLAS, fix, org_pack=ORG, base_patch=patch)
     assert v.verdict == "VERIFIED", v.notes
+
+
+def test_a_fix_written_outside_ripple_is_proven_or_refused(atlas_full) -> None:
+    """A developer's or AI agent's patch gets the same proof: a cosmetic fix that passes every existing test still fails."""
+    from ripple.remediate import candidate_fix
+
+    g1 = next(f for f in atlas_full.findings if f.location.symbol == "catalog_search")
+    results = {}
+    for name in ("fix-candidate-strip-comments", "fix-candidate-bound-parameter"):
+        fix = candidate_fix(g1, ATLAS, patch_path(f"{name}.patch").read_text(encoding="utf-8"), ORG)
+        results[name] = verify_fix(g1, ATLAS, fix, org_pack=ORG)
+    bad, good = results["fix-candidate-strip-comments"], results["fix-candidate-bound-parameter"]
+    assert bad.verdict == "FAILED" and not bad.finding_gone and bad.tests_failed == 0, bad.notes
+    assert good.verdict == "VERIFIED", good.notes
+
+
+def test_tests_that_time_out_or_never_run_are_not_proof(atlas_full, monkeypatch) -> None:
+    import ripple.remediate as rem
+
+    g1 = next(f for f in atlas_full.findings if f.location.symbol == "catalog_search")
+    fix = propose_fix(g1, ATLAS, ORG)
+    real = rem.run_tests
+    monkeypatch.setattr(rem, "run_tests", lambda tree, extra=None: real(tree, extra) if extra else rem.SuiteRun(0, 0, 0, None, "timed out", timed_out=True))
+    assert verify_fix(g1, ATLAS, fix, org_pack=ORG).verdict == "PARTIAL"
+    monkeypatch.setattr(rem, "run_tests", lambda tree, extra=None: rem.SuiteRun(0, 0, 1, None, "ImportError") if extra else real(tree))
+    v = verify_fix(g1, ATLAS, fix, org_pack=ORG)
+    assert v.verdict != "VERIFIED" and v.regression_test_failed_before is None, v.notes

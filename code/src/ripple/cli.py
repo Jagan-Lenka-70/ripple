@@ -76,7 +76,7 @@ def cmd_scans(a: argparse.Namespace) -> int:
 
 
 def cmd_fix(a: argparse.Namespace) -> int:
-    from .remediate import NoTemplate, propose_fix, verify_fix
+    from .remediate import NoTemplate, candidate_fix, propose_fix, verify_fix
 
     scan = load_scan(ripple_home(), a.scan)
     f = find_finding(scan, a.finding)
@@ -94,11 +94,16 @@ def cmd_fix(a: argparse.Namespace) -> int:
 
         target = workdir() / "head"
         apply_diff(repo, parse_diff(base_patch), target)
-    try:
-        fix = propose_fix(f, target, a.org_pack)
-    except NoTemplate as exc:
-        print(f"ripple: {exc}", file=sys.stderr)
-        return 2
+    if a.candidate:
+        # A fix written by a developer or an AI agent: Ripple does not write it, it proves it (or refuses to).
+        fix = candidate_fix(f, target, Path(a.candidate).read_text(encoding="utf-8"), a.org_pack, source=a.candidate)
+        a.verify = True
+    else:
+        try:
+            fix = propose_fix(f, target, a.org_pack)
+        except NoTemplate as exc:
+            print(f"ripple: {exc}", file=sys.stderr)
+            return 2
     print(f"# {fix.summary}\n")
     print(fix.patch)
     if a.output:
@@ -276,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--repo", default=".")
     f.add_argument("--patch", help="the change the finding came from (diff-mode scans)")
     f.add_argument("--head-dir", help="the changed copy the finding came from (scans made with --head-dir)")
+    f.add_argument("--candidate", help="verify a fix written elsewhere (by a developer or an AI agent) instead of proposing one; implies --verify")
     f.add_argument("--output", "-o", help="write the fix as a patch file")
     f.add_argument("--scan", default="latest")
     f.add_argument("--verify", action="store_true")

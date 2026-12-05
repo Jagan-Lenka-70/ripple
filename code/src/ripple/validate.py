@@ -15,6 +15,8 @@ from .scanners.python_rules import _param_deps
 
 ROUTE_FAMILIES = {"missing_auth", "missing_authz", "probe_exposure"}
 CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf"}
+# Evidence text when no path is found. Reachability is then UNKNOWN, not "unreachable": the call graph is name-based.
+NO_PATH_FOUND = "Reachability not determined: no call path from an HTTP entry point to"
 
 
 def validate(findings: list[Finding], index: RepoIndex) -> None:
@@ -44,10 +46,14 @@ def validate(findings: list[Finding], index: RepoIndex) -> None:
         if fn is None:
             continue
         chains = [[fn.qualname]] if index.routes_for_handler(fn.qualname) else index.paths_to_entry(fn.qualname)
+        if not chains and (hook := _framework_hook(fn, index)):
+            _apply_hook(f, fn, hook)
+            continue
         if not chains:
-            f.exploitability.reachable = False
-            if f.rule_family in CODE_FAMILIES:
-                f.evidence.append(EvidenceItem(kind="dataflow", file=fn.file, line=fn.start, detail=f"No call path from an HTTP entry point to {fn.short}() was found (name-based call graph; dynamic dispatch would not be seen)"))
+            f.exploitability.reachable = None
+            f.evidence.append(EvidenceItem(kind="dataflow", file=fn.file, line=fn.start,
+                                           detail=f"{NO_PATH_FOUND} {fn.short}() was found. The call graph follows names, so dynamic dispatch, "
+                                                  "registries and framework callbacks it does not know are not seen: this is not proof that the code is unreachable"))
             continue
         _apply_chains(f, fn, chains, index)
 
@@ -56,6 +62,29 @@ def _function_for(f: Finding, index: RepoIndex) -> FunctionInfo | None:
     if f.location.file not in index.files or index.files[f.location.file].language != "python":
         return None
     return index.function_at(f.location.file, f.location.start_line)
+
+
+def _framework_hook(fn: FunctionInfo, index: RepoIndex) -> str | None:
+    """``@app.errorhandler(404)``, ``@app.before_request``, ``@app.middleware("http")``...: the framework calls it, no route needed."""
+    hooks = set(index.packs.web.get("framework_hooks", []))
+    for dec in fn.node.decorator_list:
+        target = dec.func if isinstance(dec, ast.Call) else dec
+        if isinstance(target, ast.Attribute) and target.attr in hooks:
+            return ast.unparse(dec)
+    return None
+
+
+def _apply_hook(f: Finding, fn: FunctionInfo, hook: str) -> None:
+    exp = f.exploitability
+    exp.reachable = True
+    exp.entry_points = [f"@{hook}"]
+    exp.authenticated = False          # error handlers and request hooks run for any caller, signed in or not
+    if f.tainted_params:
+        exp.user_controlled_input = "request" in f.tainted_params or None
+    exp.attack_path = [f"@{hook} (framework hook, any caller)", f"{fn.short}()", f"{f.sink_api or 'sink'} [sink]"]
+    f.evidence.append(EvidenceItem(kind="dataflow", file=fn.file, line=fn.start,
+                                   detail=f"{fn.short}() runs as a framework hook (@{hook}): the framework calls it for any request that triggers it, "
+                                          "so it is reachable without a route"))
 
 
 def _route_finding(f: Finding, index: RepoIndex) -> None:

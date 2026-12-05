@@ -119,6 +119,20 @@ same access check; VAmPI has no such convention to compare against.
 - JavaScript is not analysed (56 files in capital). The coverage section of every report lists such files.
 - Recall was not measured: nobody listed every weakness in these repositories.
 
+## Changes after review (6 Dec 2026)
+
+Measured on the same five repositories at the same commits, before and after. Atlas results unchanged (16/16, 5/5 fixes).
+
+| Change | Effect on the five repositories |
+|---|---|
+| Error handlers, request hooks and middleware (`@app.errorhandler`, `before_request`, `exception_handler`, `middleware`) count as entry points | Vulnerable-Flask-App's template injection in its 404 handler (`app.py:114`, true) goes from high, confidence 0.4, "not reachable" to critical, 0.7, reachable by any caller. No other finding changed score or severity |
+| When no call path is found, reachability is reported as **not determined**, not "not reachable" | 13 findings (all in Flask's own source and tests) now say "not determined"; scores unchanged, the confidence penalty is kept |
+| Only an explicit `security: []` in an OpenAPI operation makes it public; an omitted `security` is still reported | No change on VAmPI. Treating omission as "public" would have removed the 3 false findings **and** the true `/users/v1/_debug` exposure, which the contract also leaves without `security`. The finding now tells the team how to settle it: write `security: []` if the route is meant to be public |
+| Imported SARIF results outside the analysed files are counted in the coverage line | Not exercised by these repositories (no SARIF); on Atlas candidate B: "4 outside Ripple's selected analysis scope, not shown" |
+
+The three false VAmPI findings therefore remain until the contract states the routes are public. We chose a
+one-line, reviewable statement in the contract over a guess that would also hide a real exposure.
+
 ## Coverage and time
 
 | Repository | Files analysed | Routes (with a guard) | Full scan | Dependency findings | Container and compose findings |

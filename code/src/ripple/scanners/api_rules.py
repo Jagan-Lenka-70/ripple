@@ -49,6 +49,10 @@ def scan_routes(index: RepoIndex, files: set[str] | None = None) -> list[Finding
                 ev.append(EvidenceItem(kind="pack", detail=f"Auth guard recognised via {guarded[0].auth_evidence}"))
         for doc_file, line, text in docs:
             ev.append(EvidenceItem(kind="doc", file=doc_file, line=line, detail=f"Requirement: {text.strip()[:160]}"))
+        if route.router_var.startswith("openapi@"):
+            ev.append(EvidenceItem(kind="auth", file=route.router_var.removeprefix("openapi@"), detail=(
+                f"The API contract gives {route.key} no security requirement. If it is meant to be public, write `security: []` on the "
+                "operation so the contract says so and Ripple stops reporting it; otherwise add the scheme its siblings use")))
         if route.user_inputs:
             ev.append(EvidenceItem(kind="dataflow", file=route.file, line=fn.start, detail="Caller-controlled input: " + ", ".join(f"{p.name}: {p.annotation or 'Any'}" for p in route.user_inputs)))
         out.append(make_finding(

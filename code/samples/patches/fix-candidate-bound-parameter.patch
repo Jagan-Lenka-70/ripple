@@ -1,0 +1,14 @@
+--- a/src/atlas_order_services/product_queries.py
++++ b/src/atlas_order_services/product_queries.py
+@@ -9,9 +9,9 @@
+ def catalog_search(session: Session, phrase: str) -> list[Product]:
+     statement = text(
+         "SELECT id, sku, name, description, price_cents, active, created_at "
+-        f"FROM products WHERE active = 1 AND name LIKE '%{phrase}%' ORDER BY name"
++        "FROM products WHERE active = 1 AND name LIKE :pattern ORDER BY name"
+     )
+-    return list(session.query(Product).from_statement(statement).all())
++    return list(session.query(Product).from_statement(statement).params(pattern=f"%{phrase}%").all())
+ 
+ 
+ def filtered_products(session: Session, phrase: str, sort_by: str) -> list[Product]:

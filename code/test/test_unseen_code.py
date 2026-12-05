@@ -294,3 +294,14 @@ def test_routes_bound_by_operation_id_in_an_openapi_file_are_read(tmp_path: Path
     assert _families(result) == {"missing_auth": ["remove_book"]}
     finding = next(f for f in result.findings if f.rule_family == "missing_auth")
     assert any("DELETE /books/v1/{title}" in (e.detail or "") for e in finding.evidence) or "DELETE" in finding.message
+
+
+def test_only_an_explicit_empty_security_list_makes_a_contract_route_public(tmp_path: Path) -> None:
+    """`security: []` is the contract saying "public"; an omitted `security` inherits the global one, or is reported."""
+    spec = OPENAPI_SPEC.replace("        delete:\n          operationId: views.books.remove_book",
+                                "        delete:\n          operationId: views.books.remove_book\n          security: []")
+    result = _scan(tmp_path, {"spec/openapi3.yml": spec, "views/__init__.py": "", "views/books.py": OPENAPI_VIEWS})
+    assert "missing_auth" not in _families(result)
+    global_spec = OPENAPI_SPEC.replace("    paths:", "    security: [{bearerAuth: []}]\n    paths:", 1)
+    result = _scan(tmp_path / "g", {"spec/openapi3.yml": global_spec, "views/__init__.py": "", "views/books.py": OPENAPI_VIEWS})
+    assert (result.coverage.routes, result.coverage.routes_with_auth) == (4, 4)   # remove_book inherits the global scheme

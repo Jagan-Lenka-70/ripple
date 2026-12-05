@@ -78,9 +78,13 @@ def _scan(index: RepoIndex, files: set[str] | None, opts: ScanOptions, errors: l
     if include_sarif:
         for path in opts.sarif:
             imported = import_sarif(path, index, errors)
+            outside = 0
             if files is not None:
-                imported = [f for f in imported if f.location.file in files]
-            coverage.scanners[f"sarif:{path.name}"] = f"{len(imported)} result(s) imported"
+                kept = [f for f in imported if f.location.file in files]
+                outside, imported = len(imported) - len(kept), kept
+            # Never drop another tool's results silently: say how many fell outside the files Ripple analysed.
+            coverage.scanners[f"sarif:{path.name}"] = f"{len(imported)} result(s) imported" + (
+                f"; {outside} outside Ripple's selected analysis scope, not shown" if outside else "")
             findings += imported
     findings = correlate(findings)
     validate(findings, index)

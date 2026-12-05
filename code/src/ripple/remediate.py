@@ -50,6 +50,20 @@ def propose_fix(finding: Finding, repo: Path, org_pack: str | None = None) -> Fi
     return makers[finding.rule_family](finding, index)
 
 
+def candidate_fix(finding: Finding, repo: Path, patch: str, org_pack: str | None = None, source: str = "candidate patch") -> Fix:
+    """A fix someone else wrote (a developer or an AI agent), held to the same proof as Ripple's own fixes.
+
+    The regression test comes from the finding, not from the fix, so Ripple's test for the weakness type is reused
+    when one exists. Without one, the best possible verdict is PARTIAL (rescan + the repository's own tests).
+    """
+    try:
+        own = propose_fix(finding, repo, org_pack)
+        test, path = own.regression_test, own.regression_path
+    except (NoTemplate, AssertionError, ValueError, StopIteration):
+        test = path = None
+    return Fix(patch=patch, summary=f"{source} (written outside Ripple)", regression_test=test, regression_path=path)
+
+
 def _udiff(rel: str, old: str, new: str) -> str:
     return "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), f"a/{rel}", f"b/{rel}", n=3))
 
@@ -324,8 +338,23 @@ def test_{name}_rejects_path_traversal(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------- verifier
-def run_tests(tree: Path, extra: list[str] | None = None) -> tuple[int, int, float | None, str]:
-    """Run the repository's pytest suite offline in a subprocess. Returns (passed, failed, coverage %, tail)."""
+@dataclass
+class SuiteRun:
+    """What one pytest run proved. ``complete`` is False when it timed out or ran no test at all."""
+    passed: int
+    failed: int        # assertion failures inside tests
+    errors: int        # collection, import or fixture errors: the test did not really run
+    coverage: float | None
+    tail: str
+    timed_out: bool = False
+
+    @property
+    def complete(self) -> bool:
+        return not self.timed_out and (self.passed + self.failed + self.errors) > 0
+
+
+def run_tests(tree: Path, extra: list[str] | None = None) -> SuiteRun:
+    """Run the repository's pytest suite offline in a subprocess."""
     src = tree / "src"
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tree), "PYTHONDONTWRITEBYTECODE": "1",
            "PYTHONPATH": str(src if src.is_dir() else tree), "NO_PROXY": "*", "http_proxy": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9"}
@@ -333,13 +362,11 @@ def run_tests(tree: Path, extra: list[str] | None = None) -> tuple[int, int, flo
     try:
         proc = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, timeout=TEST_TIMEOUT_S, check=False)
     except subprocess.TimeoutExpired:
-        return 0, 0, None, f"tests timed out after {TEST_TIMEOUT_S}s"
+        return SuiteRun(0, 0, 0, None, f"tests timed out after {TEST_TIMEOUT_S}s", timed_out=True)
     out = proc.stdout + proc.stderr
-    passed = int(m.group(1)) if (m := re.search(r"(\d+) passed", out)) else 0
-    failed = int(m.group(1)) if (m := re.search(r"(\d+) failed", out)) else 0
-    failed += int(m.group(1)) if (m := re.search(r"(\d+) error", out)) else 0
+    count = lambda word: int(m.group(1)) if (m := re.search(rf"(\d+) {word}", out)) else 0  # noqa: E731
     cov = float(m.group(1)) if (m := re.search(r"Total coverage: ([\d.]+)%", out)) else None
-    return passed, failed, cov, "\n".join(out.strip().splitlines()[-6:])
+    return SuiteRun(count("passed"), count("failed"), count("error"), cov, "\n".join(out.strip().splitlines()[-6:]))
 
 
 def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None = None, base_patch: str | None = None,
@@ -370,30 +397,45 @@ def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None =
     has_tests = any(p.name.startswith("test_") for p in fixed.rglob("test_*.py"))
     passed = failed = None
     coverage = None
+    suite_proven = False
     if not run_code:
         notes.append("tests not run: the server executes code from an upload only when RIPPLE_RUN_UPLOADED_CODE=1")
         has_tests = False
     elif has_tests:
-        passed, failed, coverage, tail = run_tests(fixed)
-        notes.append(f"existing tests on the fixed code: {passed} passed, {failed} failed" + (f", coverage {coverage}%" if coverage is not None else ""))
+        suite = run_tests(fixed)
+        passed, failed, coverage = suite.passed, suite.failed + suite.errors, suite.coverage
+        if suite.timed_out:
+            notes.append(f"existing tests on the fixed code: {suite.tail}; behaviour preservation not proven")
+        elif not suite.complete:
+            notes.append("existing tests on the fixed code: no test ran (none collected); behaviour preservation not proven")
+        else:
+            notes.append(f"existing tests on the fixed code: {passed} passed, {failed} failed" + (f", coverage {coverage}%" if coverage is not None else ""))
         if failed:
-            notes.append(tail)
+            notes.append(suite.tail)
+        suite_proven = suite.complete
     else:
         notes.append("no test suite found: behaviour preservation not proven")
     fail_before = pass_after = None
     if fix.regression_test and fix.regression_path and has_tests:
         for tree in (vulnerable, fixed):
             (tree / fix.regression_path).write_text(fix.regression_test, encoding="utf-8")
-        p_b, f_b, _, _ = run_tests(vulnerable, [fix.regression_path, "-o", "addopts="])
-        p_a, f_a, _, _ = run_tests(fixed, [fix.regression_path, "-o", "addopts="])
-        fail_before, pass_after = f_b > 0, p_a > 0 and f_a == 0
-        notes.append(f"regression test {fix.regression_path}: {'fails' if fail_before else 'does NOT fail'} on the vulnerable code, "
-                     f"{'passes' if pass_after else 'does NOT pass'} on the fix")
+        b = run_tests(vulnerable, [fix.regression_path, "-o", "addopts="])
+        a = run_tests(fixed, [fix.regression_path, "-o", "addopts="])
+        if not b.complete or b.errors or not a.complete:
+            # A test that crashed or never ran proves nothing either way.
+            why = "timed out" if (b.timed_out or a.timed_out) else "did not run (collection or import error)"
+            notes.append(f"regression test {fix.regression_path} {why}: not counted as proof")
+            if a.complete and (a.failed or a.errors):
+                pass_after = False
+        else:
+            fail_before, pass_after = b.failed > 0, a.passed > 0 and a.failed == 0 and a.errors == 0
+            notes.append(f"regression test {fix.regression_path}: {'fails' if fail_before else 'does NOT fail'} on the vulnerable code, "
+                         f"{'passes' if pass_after else 'does NOT pass'} on the fix")
     elif not fix.regression_test:
         notes.append("no regression-test template for this finding type: verified by rescan + existing tests only")
     if not gone or new or (failed or 0) > 0 or fail_before is False or pass_after is False:
         verdict = "FAILED"
-    elif has_tests and fail_before and pass_after:
+    elif has_tests and suite_proven and fail_before and pass_after:
         verdict = "VERIFIED"
     else:
         verdict = "PARTIAL"
@@ -410,4 +452,4 @@ def changed_paths(patch: str) -> list[str]:
     return parse_diff(patch).changed_files if patch.strip() else []
 
 
-__all__ = ["Diff", "Fix", "NoTemplate", "propose_fix", "verify_fix", "run_tests"]
+__all__ = ["Diff", "Fix", "NoTemplate", "SuiteRun", "candidate_fix", "propose_fix", "verify_fix", "run_tests"]

@@ -103,7 +103,7 @@ Without Docker (Python 3.14):
 ```bash
 python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt
 export PYTHONPATH=code/src
-.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 170 tests, offline
+.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 200 tests, offline
 APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
 ```
 
@@ -115,6 +115,7 @@ python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/ca
 python -m ripple scan . --staged                                   # the staged change, before it is committed
 python -m ripple scan . --base origin/main --head HEAD             # a branch, in CI
 python -m ripple fix F-xxxx --scan S-xxxx --verify                 # patch plus proof
+python -m ripple fix F-xxxx --scan S-xxxx --candidate their.patch  # prove a fix a developer or an AI agent wrote
 python -m ripple learn . --from findings.sarif                     # write the repository profile; learn from a missed finding
 python -m ripple learn . --approve staff_only --by "A. Reviewer"   # a person approves a proposed entry by name
 python -m ripple eval -o docs/EVALUATION.md --verify-fixes         # the evaluation

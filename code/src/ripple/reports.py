@@ -261,7 +261,7 @@ def to_assessment(r: ScanResult, reviewer: str = "Ripple (automated; engineer to
             "",
             "2. Observation",
             f"   - [fact] {f.message}",
-            "   - [fact] Entry points: " + (", ".join(f.exploitability.entry_points) or "not reachable from a known route")
+            "   - [fact] Entry points: " + (", ".join(f.exploitability.entry_points) or "none found (reachability not determined)")
             + f"; authenticated: {f.exploitability.authenticated}",
             "",
             "3. Classification",
