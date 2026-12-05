@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 from conftest import ATLAS, ORG
 from fastapi.testclient import TestClient
 
@@ -18,16 +22,48 @@ POLYGLOT = ROOT / "code" / "samples" / "polyglot"
 PATCH = ROOT / "code" / "samples" / "patches" / "polyglot-refund-lookup.patch"
 
 
-def test_javascript_and_java_weaknesses_are_found_and_safe_code_is_left_alone() -> None:
+def _by_rule(r):  # type: ignore[no-untyped-def]
+    return {f.rule_id: f for f in r.findings}
+
+
+def test_five_languages_are_read_and_safe_code_is_left_alone() -> None:
     r = full_scan(POLYGLOT, ScanOptions(use_bandit=False))
     found = {(f.rule_id, f.location.file.split("/")[-1], f.location.start_line) for f in r.findings}
-    assert found == {("RIPPLE-JS-SQLI", "server.js", 16), ("RIPPLE-JS-CMDI", "server.js", 26), ("RIPPLE-JS-TLS", "server.js", 8),
-                     ("RIPPLE-JAVA-SQLI", "OrderDao.java", 17), ("RIPPLE-JAVA-WEAK-HASH", "OrderDao.java", 21),
-                     ("RIPPLE-JAVA-DESERIALIZATION", "OrderDao.java", 25)}
+    assert found == {
+        ("RIPPLE-JS-SQLI", "server.js", 16), ("RIPPLE-JS-CMDI", "server.js", 26), ("RIPPLE-JS-TLS", "server.js", 8), ("RIPPLE-JS-MISSING-AUTH", "admin.js", 18),
+        ("RIPPLE-JAVA-SQLI", "OrderDao.java", 17), ("RIPPLE-JAVA-WEAK-HASH", "OrderDao.java", 21), ("RIPPLE-JAVA-DESERIALIZATION", "OrderDao.java", 25),
+        ("RIPPLE-JAVA-MISSING-AUTH", "OrderController.java", 35),
+        ("RIPPLE-GO-SQLI", "ledger.go", 12), ("RIPPLE-GO-WEAK-HASH", "ledger.go", 20), ("RIPPLE-GO-TLS", "ledger.go", 24),
+        ("RIPPLE-CS-SQLI", "ReportsController.cs", 11), ("RIPPLE-CS-DESERIALIZATION", "ReportsController.cs", 24)}
     assert r.coverage.not_analysed == {}
-    sqli = next(f for f in r.findings if f.rule_id == "RIPPLE-JS-SQLI")
-    assert sqli.location.symbol == "GET /orders/search"
-    assert any("no call graph or data flow" in e.detail for e in sqli.evidence)      # the limit is on the finding itself
+
+
+def test_a_javascript_finding_names_its_route_its_guard_and_the_request_value() -> None:
+    f = _by_rule(full_scan(POLYGLOT, ScanOptions(use_bandit=False)))["RIPPLE-JS-SQLI"]
+    e = f.exploitability
+    assert f.location.symbol == "GET /orders/search" and e.reachable and e.authenticated and e.user_controlled_input
+    assert e.attack_path == ["GET /orders/search (auth: requireUser)"] and "bound parameter" in f.remediation.summary
+
+
+def test_a_java_finding_is_traced_to_the_one_route_that_calls_it() -> None:
+    """Two classes have a method called findByCustomer. Only the route that calls the vulnerable class counts."""
+    f = _by_rule(full_scan(POLYGLOT, ScanOptions(use_bandit=False)))["RIPPLE-JAVA-SQLI"]
+    e = f.exploitability
+    assert e.entry_points == ["GET /api/orders/search"] and e.authenticated and e.user_controlled_input and f.tainted_params == ["customer"]
+    assert any("matched by name, one call deep" in x.detail for x in f.evidence) and "PreparedStatement" in f.remediation.summary
+
+
+def test_a_route_without_the_guard_of_its_siblings_is_reported() -> None:
+    found = _by_rule(full_scan(POLYGLOT, ScanOptions(use_bandit=False)))
+    js, java = found["RIPPLE-JS-MISSING-AUTH"], found["RIPPLE-JAVA-MISSING-AUTH"]
+    assert js.location.symbol == "GET /admin/export" and any("3 sibling routes in this file require requireUser" in e.detail for e in js.evidence)
+    assert java.location.symbol == "GET /api/orders/recent" and java.exploitability.authenticated is False and java.severity.level == "high"
+
+
+def test_go_and_csharp_findings_say_that_reachability_was_not_analysed() -> None:
+    found = _by_rule(full_scan(POLYGLOT, ScanOptions(use_bandit=False)))
+    for rule in ("RIPPLE-GO-SQLI", "RIPPLE-CS-SQLI"):
+        assert found[rule].exploitability.reachable is None and any("reads no routes, call graph or data flow" in e.detail for e in found[rule].evidence)
 
 
 def test_a_change_to_javascript_is_blocked_on_the_line_it_adds() -> None:
@@ -56,9 +92,9 @@ def test_trends_are_built_from_saved_scans_only() -> None:
     change = diff_scan(POLYGLOT, patch_text=PATCH.read_text(encoding="utf-8"), opts=ScanOptions(use_bandit=False))
     t = summarise([full, change])
     assert t["totals"] == {**t["totals"], "scans": 2, "full_scans": 1, "changes": 1, "changes_blocked": 1, "critical_high_stopped": 1}
-    assert t["full_scans"][0]["critical_high"] == 5 and t["full_scans"][0]["by_severity"]["medium"] == 1
+    assert t["full_scans"][0]["critical_high"] == 11 and t["full_scans"][0]["by_severity"]["medium"] == 2
     assert t["changes"][0]["gate"] == "BLOCK" and t["changes"][0]["caused"] == 1
-    assert t["types"][0] == {"vuln_type": "SQL Injection", "count": 2}
+    assert t["types"][0] == {"vuln_type": "SQL Injection", "count": 4}
     assert summarise([full, change], repo="no-such-repo")["totals"]["scans"] == 0
 
 
@@ -78,6 +114,24 @@ def test_editor_lines_match_the_vscode_problem_matcher() -> None:
     lines = render(r, "editor").splitlines()
     tasks = json.loads((ROOT / "code" / "ide" / "vscode" / "tasks.json").read_text(encoding="utf-8"))
     pattern = re.compile(tasks["tasks"][0]["problemMatcher"]["pattern"]["regexp"])
-    assert len(lines) == 6 and all(pattern.match(line) for line in lines)
+    assert len(lines) == 13 and all(pattern.match(line) for line in lines)
     m = pattern.match(next(line for line in lines if "RIPPLE-JS-SQLI" in line))
     assert m and (m.group(1), m.group(2), m.group(4), m.group(6)) == ("web/server.js", "16", "error", "RIPPLE-JS-SQLI")
+
+
+@pytest.mark.skipif(shutil.which("node") is None or shutil.which("git") is None, reason="needs node and git")
+def test_vscode_extension_marks_the_staged_line(tmp_path: Path) -> None:
+    """The extension itself, run against a stub of the editor API on a repository with a staged change."""
+    repo = tmp_path / "repo"
+    shutil.copytree(POLYGLOT, repo)
+    git = ["git", "-C", str(repo), "-c", "user.name=test", "-c", "user.email=test@example.com"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"], ["apply", str(PATCH)], ["add", "-A"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    run = subprocess.run(["node", str(ROOT / "code" / "ide" / "vscode-extension" / "test" / "run.js"), str(repo), sys.executable, str(ROOT / "code" / "src"), str(tmp_path / "home")],
+                         capture_output=True, text=True, check=True, timeout=120)
+    out = json.loads(run.stdout)
+    assert out["bar"] == "$(error) Ripple: BLOCK (1)" and out["background"] == "statusBarItem.errorBackground"
+    marks = out["shown"]["web/server.js"]
+    new = [m for m in marks if m["severity"] == "error"]
+    assert [(m["line"], m["code"], m["related"]) for m in new] == [(30, "RIPPLE-JS-SQLI", 1)] and "Status: newly introduced" in new[0]["message"]
+    assert all(m["severity"] == "information" for m in marks if m is not new[0])       # what was already there does not shout

@@ -34,7 +34,7 @@ LANGUAGE_BY_SUFFIX = {
     ".groovy": "groovy",
 }
 # Languages the inventory recognises but no rule reads. Files in them are reported as not analysed, never as covered.
-NO_RULES = {"go", "kotlin", "csharp", "ruby", "php", "c", "cpp", "rust", "scala", "swift",
+NO_RULES = {"kotlin", "ruby", "php", "c", "cpp", "rust", "scala", "swift",
             "groovy", "shell", "dependency-manifest"}
 # Dependency manifests of ecosystems the dependency scanner does not read.
 READ_MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "package.json", "package-lock.json"}   # Maven, Gradle, npm

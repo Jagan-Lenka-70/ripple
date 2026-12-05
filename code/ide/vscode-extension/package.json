@@ -1,0 +1,36 @@
+{
+  "name": "ripple-security",
+  "displayName": "Ripple",
+  "description": "Checks the staged change for security impact before the commit exists. Findings appear as underlines and in the Problems list.",
+  "version": "0.1.0",
+  "publisher": "ripple",
+  "license": "MIT",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Linters"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted folder Ripple takes the interpreter and paths from your user settings only, never from the folder.",
+      "restrictedConfigurations": ["ripple.python", "ripple.sourcePath", "ripple.orgPack"]
+    }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "ripple.checkStaged", "title": "Ripple: Check staged changes" },
+      { "command": "ripple.checkRepository", "title": "Ripple: Check the whole repository" },
+      { "command": "ripple.clear", "title": "Ripple: Clear findings" }
+    ],
+    "configuration": {
+      "title": "Ripple",
+      "properties": {
+        "ripple.python": { "type": "string", "default": "python3", "description": "Python interpreter that can import ripple." },
+        "ripple.sourcePath": { "type": "string", "default": "", "description": "Path to Ripple's code/src folder, when ripple is not installed in that interpreter. It is put on PYTHONPATH." },
+        "ripple.orgPack": { "type": "string", "default": "", "description": "Organisation pack YAML (guards, sanitisers, destinations). Empty: the repository's own .ripple/org.yaml, if any." },
+        "ripple.checkWhenStagingChanges": { "type": "boolean", "default": true, "description": "Run the check each time the staged change is updated (git add, git reset, the Source Control view)." },
+        "ripple.showPreExisting": { "type": "boolean", "default": true, "description": "Also show findings that the change did not cause but touches, as information." }
+      }
+    }
+  }
+}

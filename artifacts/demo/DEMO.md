@@ -36,7 +36,8 @@ The site works on your own code, not only on the sample:
 | 5 Act | Open a finding to propose and verify a fix or record a decision; reports |
 
 The **Trends** tab counts the scans saved on the instance: changes checked, changes blocked, open critical and high findings per full scan.
-The `polyglot` sample (Node and Java) shows the statement rules for JavaScript, TypeScript and Java; it has its own patch under Scenario B.
+The `polyglot` sample (Node, Java, Go, C#) shows the rules for the other languages; it has its own patch under Scenario B.
+In VS Code: `code --extensionDevelopmentPath="$PWD/code/ide/vscode-extension" <repository>`, then `git add` a change and watch the line get underlined (`docs/IDE.md`).
 
 To check every mandatory scenario from a terminal: `python -m ripple walkthrough --all` (exit status 0 when every check passes).
 

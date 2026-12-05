@@ -112,7 +112,7 @@ Problem owners: Infrastructure Engineering & Architecture, Cloud Platform Engine
 
 ## 4. Known limitations (stated plainly)
 - **Accuracy is measured on Atlas, which we studied while writing the rules.** On four public repositories it had never seen, the first run was 24% true (20 of 84 findings); after general fixes 87% (26 of 30). A holdout repository scanned with the code frozen gave 0 findings and 3 misses. Details and limits: `docs/EXTERNAL_EVAL.md`.
-- Code rules cover Python (FastAPI, Starlette, Flask, Django, OpenAPI-bound handlers). Dependency manifests are read for pip, Maven, Gradle and npm. JavaScript, TypeScript and Java have statement rules without data flow. Code in other languages comes in through SARIF import only.
+- Code rules cover Python (FastAPI, Starlette, Flask, Django, OpenAPI-bound handlers). Dependency manifests are read for pip, Maven, Gradle and npm. JavaScript, TypeScript and Java have statement rules with routes, guards and callers one call deep; Go and C# have statement rules only. Code in other languages comes in through SARIF import only.
 - Call resolution is static and conservative: dynamic dispatch and heavy metaprogramming become "unresolved" edges (reported in coverage), not guesses.
 - Fix templates exist for four classes. Other findings get guidance, not a patch.
 - The advisory snapshot is offline and dated. In production it would be refreshed in the image build.

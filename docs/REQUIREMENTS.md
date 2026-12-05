@@ -30,7 +30,7 @@ Status: **met**, **partly** (what is missing is stated), or **not done**.
 | 9 | Policy enforcement stops builds with critical or high findings | met | Gate modes observe, warn, block. Exit status 1 on BLOCK. It blocks what the change caused; pre-existing findings are reported | Walkthrough step 5 · `code/src/ripple/policy_default.yaml` |
 | 10 | Decision memory: dispositions, comments, evidence, scope, validity; raise again and compare; no automatic suppression; expired, conflicting or out-of-scope evidence to human review | met | Append-only, hash-chained records. The engineer can attach a ticket, link, test or control id. Drift suspends a decision when its assumption breaks. A conflicting match cannot be reused | Walkthrough step 4 · `code/schemas/decision-record.schema.json` |
 | 11 | Traceability and reporting | met | Audit log with a verified hash chain; reports as review comment, SARIF 2.1.0, JSON and an assessment worksheet; CWE references on the findings | Audit screen · Walkthrough step 5 |
-| 12 | Real-time feedback in the developer's workflow | met | The staged change is checked in under a second, after `git add` and before the commit exists; the same check runs on the pull request | Walkthrough step 6 · `docs/PRECOMMIT.md` |
+| 12 | Real-time feedback in the developer's workflow | met | The staged change is checked in under a second, after `git add` and before the commit exists; the VS Code extension shows the same check in the editor; the same check runs on the pull request | Walkthrough step 6 · `docs/PRECOMMIT.md` |
 
 ## Submission requirements
 
@@ -81,7 +81,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 | Q14 restricted internet or hosted models | met | Constraints above |
 | Q15 open source, licences documented | met | Constraints above |
 | Q16 what to submit | partly | Everything except the demo video (submission requirement 18) |
-| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language is partial: Python has data flow and reachability; JavaScript, TypeScript and Java have statement rules without data flow (`code/samples/polyglot`); dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF |
+| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language: Python has data flow and reachability; JavaScript, TypeScript and Java have statement rules plus routes, guards, request input and callers one call deep; Go and C# have statement rules only; dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF. The non-Python rules were tested on our own sample only (`code/samples/polyglot`) |
 | Q19 reference code | met | `code/samples/atlas` is the organisers' sample, unmodified |
 
 ## Optional enhancements
@@ -90,7 +90,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 |---|---|
 | CI/CD integration, pull-request comments, build gates, policy as code | run on GitHub Actions (pull request 5); other platforms as examples |
 | Audit reporting, automated patch generation, security test generation, fix validation, multi-scanner correlation | built |
-| IDE feedback | partly: `--format editor` and a VS Code task put findings in the Problems list (`docs/IDE.md`). The format is tested against the task's pattern; we did not run it inside VS Code. No extension |
+| IDE feedback | built: a VS Code extension that checks the staged change each time it is updated (`docs/IDE.md`). Run in VS Code 1.90.2 on macOS. Loaded from source, not packaged |
 | Dashboards, trend analysis | built: the Trends screen, from the scans saved on the instance (`/api/trends`) |
 
 ## What to keep in mind when reading "met"

@@ -43,7 +43,7 @@ from .standards import clauses
 from .validate import validate
 
 RULE_GROUPS = ["python-ast (sqli, cmdi, eval, deserialization, path, outbound-destination, logging, secrets, crypto, tls, debug)",
-               "javascript, typescript, java statement patterns (sqli, cmdi, eval, deserialization, secrets, weak hash, tls; no data flow)",
+               "javascript, typescript, java (statement rules; routes, guards, request input, callers one call deep by name), go, c# (statement rules only)",
                "routes (authentication vs siblings + requirements, probes)", "iac (terraform, dockerfile, compose)", "sca (lock-file inventory + offline advisories)"]
 
 

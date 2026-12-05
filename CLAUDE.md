@@ -44,7 +44,7 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
   packs/                    fastapi.yaml, web.yaml (Flask/Django/request sources), python.yaml (sinks, cleaners), advisories.json (offline SCA snapshot)
   scanners/                 python_rules, api_rules (missing auth vs siblings/docs, missing authorisation vs neighbours), iac_rules,
                             sca (pip, Maven, Gradle, npm, system packages), external (Bandit, SARIF),
-                            pattern_rules (JavaScript, TypeScript, Java: statement patterns, no data flow)
+                            pattern_rules (JavaScript, TypeScript, Java: statements, routes, guards, callers one deep; Go, C#: statements)
   learn.py                  `ripple learn`: profile proposals, the ratchet from missed findings, approval, model labels
   structure.py              "does this code refuse a request?" (401/403/permission error/redirect to login), shared by learn and api_rules
   model_review.py           optional local-model reviewer notes (off by default)
@@ -69,10 +69,10 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
 code/samples/atlas/         organisers' sample repo — NEVER EDIT
 code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
-code/samples/polyglot/      third sample (Node + Java) for the statement rules; code/ide/vscode/tasks.json is the editor task (docs/IDE.md)
+code/samples/polyglot/      third sample (Node, Java, Go, C#) for the other-language rules; code/ide/vscode-extension is the VS Code extension (docs/IDE.md)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 193 tests, offline (~45 s locally)
+code/test/                  pytest suite: 198 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -126,6 +126,6 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
 - Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`).
   `main` must be moved to each new commit on `ripple-prototype`; only `main` is evaluated.
-- No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. JavaScript, TypeScript and Java have statement rules only (`scanners/pattern_rules.py`, no data flow); other languages come in through SARIF.
+- No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. JavaScript, TypeScript and Java have statement rules with routes, guards and callers one call deep; Go and C# statement rules only (`scanners/pattern_rules.py`); other languages come in through SARIF.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.

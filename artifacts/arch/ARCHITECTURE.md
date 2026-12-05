@@ -62,10 +62,15 @@ considered and dropped are listed as pruned with the reason. A diff-only scan an
 avoided, and the evaluation compares the three strategies on the same patches (`docs/EVALUATION.md`).
 
 ## Languages
-Python is analysed with a call graph and data flow, so a finding can say whether a request reaches it. JavaScript,
-TypeScript and Java are read by statement rules (`scanners/pattern_rules.py`): they report what a statement does,
-not whether it is reachable, and each finding says so. Everything after detection (status, score, gate, decision
-memory, reports) is the same for every language. Other languages come in through imported SARIF.
+| Language | What Ripple reads |
+|---|---|
+| Python | Call graph and data flow: a finding says whether a request reaches it and with which value |
+| JavaScript, TypeScript (Express-style routes), Java (Spring mappings) | Statement rules; routes and their guards; request values used in a handler; callers one call deep, by name. A route without the guard of its sibling routes is reported |
+| Go, C# | Statement rules only. Each finding says that reachability was not analysed |
+| Any other | Not analysed, and reported as such; findings come in through imported SARIF |
+
+Everything after detection (status, score, gate, decision memory, reports) is the same for every language. Proposed
+fixes with verification exist for Python only. The code is `scanners/pattern_rules.py`.
 
 ## Finding correlation
 Ripple's own rules, Bandit and any imported SARIF file can report the same issue. Two results are treated as one

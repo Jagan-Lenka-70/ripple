@@ -6,7 +6,7 @@
 <text x="36.0" y="92.5" font-size="19" fill="#17324D" text-anchor="start" font-weight="700">Where it runs</text>
 <rect x="32" y="118" width="166" height="58" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="44.0" y="142.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">After git add</text>
-<text x="44.0" y="163.0" font-size="14" fill="#52667A" text-anchor="start">before the commit</text>
+<text x="44.0" y="163.0" font-size="14" fill="#52667A" text-anchor="start">commit hook, VS Code</text>
 <rect x="32" y="184" width="166" height="58" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="44.0" y="208.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Pull-request check</text>
 <text x="44.0" y="229.0" font-size="14" fill="#52667A" text-anchor="start">comment and SARIF</text>
@@ -51,8 +51,8 @@
 <text x="788.0" y="91.5" font-size="15" fill="#FFFFFF" text-anchor="middle" font-weight="700">3</text>
 <text x="812.0" y="92.5" font-size="19" fill="#17324D" text-anchor="start" font-weight="700">Detect</text>
 <text x="776.0" y="132.0" font-size="15.5" fill="#2367A8" text-anchor="start" font-weight="700">Ripple rules</text>
-<text x="776.0" y="153.0" font-size="15" fill="#17324D" text-anchor="start">Python data flow; JS, TS,</text>
-<text x="776.0" y="172.8" font-size="15" fill="#17324D" text-anchor="start">Java patterns; deps, infra.</text>
+<text x="776.0" y="153.0" font-size="15" fill="#17324D" text-anchor="start">Python, JS, TS, Java, Go,</text>
+<text x="776.0" y="172.8" font-size="15" fill="#17324D" text-anchor="start">C#; dependencies, infra.</text>
 <text x="776.0" y="204.6" font-size="15.5" fill="#2367A8" text-anchor="start" font-weight="700">Other scanners</text>
 <text x="776.0" y="225.6" font-size="15" fill="#17324D" text-anchor="start">Bandit, and any tool</text>
 <text x="776.0" y="245.4" font-size="15" fill="#17324D" text-anchor="start">through SARIF.</text>
