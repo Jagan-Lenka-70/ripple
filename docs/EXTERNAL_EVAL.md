@@ -10,8 +10,9 @@ which was poor.
   made because of it.
 - Shallow clones, read only. Their code was never executed, and no dependency was installed.
 - Command: `ripple scan <repo> --no-bandit`, with no profile and no organisation pack. Only the built-in rules ran.
-- One person read every reported line and labelled it: **true** (the weakness is there), **false** (it is not),
-  or **debatable**.
+- Every reported line was read and labelled **true** (the weakness is there), **false** (it is not) or
+  **debatable**. The reading was done with the AI coding assistant we used to build Ripple, and no second
+  reviewer has checked the labels.
 - What is labelled: actionable findings in Python code. Dependency, container and probe findings are counted
   below but not labelled.
 
@@ -140,7 +141,8 @@ Nothing proposed has any effect until a person approves it by name (`docs/LEARN.
 
 ## Limits of this evaluation
 
-- One reviewer made the labels. A second reviewer may disagree on some.
+- The labels were made with an AI assistant and have not been checked by a second reviewer. A person reading
+  the same lines may disagree on some.
 - Teaching apps are full of textbook weaknesses. Production code has fewer, and subtler ones.
 - Five repositories is a small sample, and four of them shaped the fixes.
 

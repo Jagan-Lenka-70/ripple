@@ -14,6 +14,7 @@ Source for the diagram: [`architecture.svg`](architecture.svg). Module map and c
 | 4. Judge | `validate.py`, `scoring.py`, `classify.py` | Reachability and guards; CVSS 3.1, confidence, priority; the seven statuses and what caused each |
 | 5. Act | `remediate.py`, `memory.py` + `ledger.py`, `policy.py` | Verified fix; decision memory with drift; the gate |
 | Output | `reports.py`, `review.py`, `store.py` | Review comment, SARIF, JSON, assessment worksheet, reviewer summary, saved scans |
+| Learn loop | `learn.py`, `structure.py`, `.ripple/org.yaml` | Writes the repository's own guards, wrappers and library sinks to a profile that every scan loads |
 
 ## How the two modes differ
 | | Full-repository scan | Diff scan |
@@ -23,6 +24,17 @@ Source for the diagram: [`architecture.svg`](architecture.svg). Module map and c
 | Output | Findings with evidence; cached as the baseline | Findings related to the change, each with one of seven statuses and the changed line that caused it |
 | Unrelated findings | All listed | Taken from the cached baseline, not re-analysed |
 | Gate | Reports | Blocks only what the change introduced, modified or exposed |
+
+## The learn loop
+A scanner usually misses a weakness because it does not know the repository's own names. `ripple learn` writes
+those names to a profile, `.ripple/org.yaml`, which the index loads on every scan.
+
+- A finding made late (a penetration test, another scanner, a review, given as SARIF or CSV) becomes a sink entry
+  only if Ripple then reports that finding itself. The next commit with the same mistake is blocked.
+- A guard, or a label from the optional local model, is written as proposed. It has no effect until a person
+  approves it by name.
+
+Walk-through with real output: [`docs/LEARN.md`](../../docs/LEARN.md).
 
 ## Context-retrieval approach
 The planner starts from the changed hunks and expands outwards only along relations that can change security impact:

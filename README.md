@@ -74,6 +74,7 @@ decisions, and the gate lets the build through.
 ## Architecture
 Diagram: [`artifacts/arch/architecture.png`](artifacts/arch/architecture.png) ·
 design notes: [`artifacts/arch/ARCHITECTURE.md`](artifacts/arch/ARCHITECTURE.md) ·
+presentation: [`docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx`](docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx) ·
 module map and commands: [`CLAUDE.md`](CLAUDE.md).
 
 A repository index (files, functions, call graph, routes and their authorisation level) is built from the code and
@@ -139,7 +140,7 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 | Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
 | Second sample (`code/samples/flask-ledger`, Flask, conventions in none of the built-in lists) | Before `learn`: 1 of 3 seeded weaknesses found and a repeated mistake passes the gate. After `learn` with one imported finding and one approval: 3 of 3 found and the repeated mistake is blocked. Steps and output: [`docs/LEARN.md`](docs/LEARN.md) |
 
-| Public repositories Ripple had never seen (4 repositories, findings in Python code labelled by hand) | First run: 20 of 84 findings true (24%). After general fixes, none of which names a repository: 26 of 30 (87%). Atlas results unchanged |
+| Public repositories Ripple had never seen (4 repositories; every finding in Python code read and labelled, method in the linked document) | First run: 20 of 84 findings true (24%). After general fixes, none of which names a repository: 26 of 30 (87%). Atlas results unchanged |
 | Holdout repository, scanned once with the code frozen | 0 findings and 0 of 14 routes read; 3 weaknesses that Ripple has rules for were missed. After fixing the causes: 7 findings, 4 true and 3 false |
 
 We wrote the rules while studying Atlas, so the Atlas scores show fit to that repository, not accuracy on unseen
