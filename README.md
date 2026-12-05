@@ -138,6 +138,17 @@ export PYTHONPATH=code/src
 APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
 ```
 
+Optional local model (off by default; results, statuses and the gate never depend on it). It drafts reasoning for the
+findings the detectors could not settle, shown under "Model and manual check". Any OpenAI-compatible local server
+works (LM Studio, Ollama). With LM Studio and Qwen 3.5 9B (about 6 GB):
+```bash
+lms get qwen/qwen3.5-9b && lms load qwen/qwen3.5-9b -c 8192 && lms server start
+docker run --rm --env-file .env.example -e LLM_PROVIDER=local -e LLM_BASE_URL=http://host.docker.internal:1234/v1 \
+  -e LLM_MODEL=qwen/qwen3.5-9b -p 8080:8080 ripple
+```
+Without a model Ripple runs the same and the section says "no model configured"; a model that cannot be reached is
+ignored. Measured run and limits: [`docs/MODEL_EVAL.md`](docs/MODEL_EVAL.md).
+
 Command line, on the organisers' sample (`code/samples/atlas`):
 ```bash
 ORG=code/samples/org-packs/atlas.yaml
