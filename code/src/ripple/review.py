@@ -69,3 +69,26 @@ def review_summary(scan: ScanResult) -> dict[str, Any]:
     caveat = ("PASS means none of the checks listed under 'Checked' fired on the selected scope. It is not a statement that the code is secure."
               if verdict == "PASS" else "The gate result covers only what is listed under 'Checked'.")
     return {"gate": verdict, "checked": checked, "not_checked": not_checked, "actions": actions, "caveat": caveat}
+
+
+CVSS_METRICS = {
+    "AV": ("Attack vector", {"N": "network", "A": "adjacent network", "L": "local", "P": "physical"}),
+    "AC": ("Attack complexity", {"L": "low", "H": "high"}),
+    "PR": ("Privileges required", {"N": "none", "L": "low (an authenticated user)", "H": "high"}),
+    "UI": ("User interaction", {"N": "none", "R": "required"}),
+    "S": ("Scope", {"U": "unchanged", "C": "changed"}),
+    "C": ("Confidentiality impact", {"H": "high", "L": "low", "N": "none"}),
+    "I": ("Integrity impact", {"H": "high", "L": "low", "N": "none"}),
+    "A": ("Availability impact", {"H": "high", "L": "low", "N": "none"}),
+}
+
+
+def cvss_breakdown(vector: str | None) -> list[dict[str, str]]:
+    """Spell out a CVSS 3.1 base vector, metric by metric, so the score can be checked by a reviewer."""
+    out = []
+    for part in (vector or "").split("/"):
+        key, _, value = part.partition(":")
+        if key in CVSS_METRICS:
+            name, values = CVSS_METRICS[key]
+            out.append({"metric": key, "name": name, "value": value, "meaning": values.get(value, value)})
+    return out

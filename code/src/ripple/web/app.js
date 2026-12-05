@@ -105,7 +105,7 @@ function renderScan() {
       const tags = [na ? "likely non-actionable" : "", f.actionability.verdict === "needs_context" ? "needs context" : "",
         f.memory_matches.length ? `memory: ${f.memory_matches[0].decision_id} ${f.memory_matches[0].applicability}` : "", f.tools.length > 1 ? f.tools.join("+") : ""].filter(Boolean);
       const cause = f.caused_by.length ? `<div class="cause">Caused by ${f.caused_by.slice(0, 2).map((c) => `<code>${esc(c.file.split("/").pop())}:${c.line}</code> ${esc(c.fact)}`).join("; ")}</div>` : "";
-      html += `<tr class="finding ${na ? "na" : ""}" data-id="${esc(f.id)}"><td>${sevBadge(f)}</td>
+      html += `<tr class="finding ${na ? "na" : ""}" data-id="${esc(f.id)}"><td>${sevBadge(f)}${cvssHtml(f)}</td>
         <td><b>${esc(f.vuln_type)}</b> <span class="muted small">${esc(f.id)}</span><div class="small">${esc(f.message)}</div>${cause}
         <div>${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</div></td>
         <td class="mono small">${esc(f.location.file)}:${f.location.start_line}<div class="muted">${esc(f.location.symbol || "")}</div></td>
@@ -292,4 +292,12 @@ function reviewSummaryHtml(s) {
     <div><b>Could not check</b>${list(s.not_checked)}</div>
     <div><b>Who needs to act</b>${s.actions.map((a) => `<div class="small" style="margin-top:4px"><b>${esc(a.who)}:</b> ${esc(a.what)}${a.items.length ? list(a.items) : ""}</div>`).join("")}</div>
   </div><p class="small muted">${esc(s.caveat)}</p>`;
+}
+
+// CVSS 3.1 base vector under the severity badge, each metric explained on hover.
+function cvssHtml(f) {
+  const b = f.severity.cvss_breakdown || [];
+  if (!b.length || f.severity.cvss_score == null) return "";
+  return `<div class="small muted" style="margin-top:3px">CVSS 3.1 <b>${f.severity.cvss_score.toFixed(1)}</b><br>${b.map((m) =>
+    `<span title="${esc(m.name)}: ${esc(m.meaning)}">${esc(m.metric)}:${esc(m.value)}</span>`).join(" ")}</div>`;
 }
