@@ -1,100 +1,178 @@
-# [Project Name]
+# Ripple: adaptive, context-aware vulnerability detection and remediation
 
-> Replace this whole README with your own — keep the section headings below,
-> since a missing/placeholder README costs you points under the "Artifacts
-> completeness" evaluation category (see the FAQ in the help repo for what's
-> being scored, at a high level).
+UC10, Shift-Left Security. Ripple stops high-severity issues before merge, explains each one with evidence,
+proves its fixes, and keeps engineering decisions honest when the code changes. It runs as one pipeline step on
+top of the scanners a bank already has.
 
 ## Table of Contents
 - [Problem](#problem)
 - [Solution](#solution)
 - [Architecture](#architecture)
 - [How to run](#how-to-run)
+- [Results](#results)
 - [Tech stack](#tech-stack)
 - [Security](#security)
+- [Known limitations](#known-limitations)
 - [Team](#team)
 
 ## Problem
-Your team's use case is in [`USE_CASE.md`](USE_CASE.md) (assigned by the organisers); the problem statement PDF
-and its synthetic data arrive in [`docs/`](docs/) on Fri 4 Dec.
-What's the specific gap you're closing, and for whom?
+The use case is in [`USE_CASE.md`](USE_CASE.md); the official problem statement and FAQ are in [`docs/`](docs/).
+
+Vulnerabilities are found after production by enterprise-wide scans. A high must be fixed in two days or it
+escalates. The findings arrive without application, architecture or historical context, so engineers spend that
+time working out which ones are real. A scanner that reads only a diff misses a weakness the change *exposes* in
+code it never touched; a scanner that re-reads everything cannot tell a developer what *their* change caused.
+
+Ripple is for the developer making a change, the AppSec reviewer who signs off exceptions, and the auditor who
+later asks why a finding was accepted.
 
 ## Solution
-What does your solution do? Who is it for? What's the core user flow?
+Two analysis modes share one engine:
+
+1. **Full-repository scan.** Code, dependencies, configuration and infrastructure definitions. The result is cached
+   as the baseline.
+2. **Diff scan with repository context.** Ripple starts at the changed lines and reads only the code that can change
+   their security impact: callers, callees, authorisation, configuration, dependencies. Every item it reads is listed
+   with the reason, and candidates it pruned are listed too.
+
+For each finding Ripple then answers the questions an engineer would otherwise investigate by hand:
+
+- **Is it real?** Reachability from an entry point, whether caller-controlled input gets there, and whether a guard
+  already makes it safe. Likely false alarms are kept, explained and marked non-actionable.
+- **How bad?** CVSS 3.1 score with its vector, a confidence level, a P0-P3 priority and a fix-by date.
+- **Did this change cause it?** One of seven statuses (newly introduced, modified, exposed by the change,
+  pre-existing but relevant, pre-existing and unrelated, resolved, likely non-actionable), with the changed line
+  that caused it and an attack-surface summary.
+- **How do I fix it, and does the fix work?** A patch that is re-scanned, run against the repository's own tests,
+  and checked with a generated regression test that fails before the fix and passes after.
+- **Have we decided this before?** Decision memory stores the reasoning and the assumption a decision rests on.
+  The assumption is re-checked on every scan; if a change breaks it, the decision is suspended (drift). Waiving a
+  critical or high finding needs a second approver. Records are hash-chained. Nothing is suppressed automatically.
+
+A policy gate (observe, warn, block) blocks only what the change introduced, modified or exposed at critical or
+high severity. Each result also carries a reviewer summary: what was checked, what could not be checked, and who
+needs to act.
+
+Core user flow: stage or push a change, see what it caused and why, apply the verified fix, confirm or record
+decisions, and the gate lets the build through.
 
 ## Architecture
-See [`artifacts/arch/`](artifacts/arch/) for the diagram. Summarize the key
-components and data flow here in 3-5 sentences.
+Diagram: [`artifacts/arch/architecture.png`](artifacts/arch/architecture.png) ·
+design notes: [`artifacts/arch/ARCHITECTURE.md`](artifacts/arch/ARCHITECTURE.md) ·
+module map and commands: [`CLAUDE.md`](CLAUDE.md).
+
+A repository index (files, functions, call graph, routes and their authorisation level) is built from the code and
+from knowledge packs. A full scan analyses everything; a diff scan applies the change in a working copy, lets the
+context planner choose a bounded scope, and analyses that scope on the base and the head. Ripple's own rules, the
+Bandit adapter and any imported SARIF produce candidates, which are merged, validated, scored and classified.
+Findings then flow to decision memory, the policy gate, the fix verifier and the reports. State is plain files under
+`RIPPLE_HOME`; there is no server to run.
 
 ## How to run
 ```bash
-# Clone
-git clone <this-repo-url>
-cd <this-repo>
+git clone https://github.com/ewfx/codeiton26-uc10-t49.git
+cd codeiton26-uc10-t49
 
-# Build & run (Docker is the expected path: replace the placeholder Dockerfile at the repo root with your own)
-docker build -t my-submission .
-docker run --env-file .env -p 8080:8080 my-submission
-
-# Or run tests locally
-cd code
-pip install -r requirements.txt   # or: npm install / mvn install / go build ...
-pytest                            # or your stack's test runner
+# Docker (expected path)
+docker build -t ripple .
+docker run --rm --env-file .env.example -p 8080:8080 ripple        # UI and API at http://localhost:8080
+docker run --rm --network=none -e HOME=/tmp ripple python -m pytest -q -p no:cacheprovider   # tests, offline
 ```
+
+Without Docker (Python 3.14):
+```bash
+python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt
+export PYTHONPATH=code/src
+.venv/bin/python -m pytest -q -p no:cacheprovider                  # over 100 tests, offline
+APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
+```
+
+Command line, on the organisers' sample (`code/samples/atlas`):
+```bash
+ORG=code/samples/org-packs/atlas.yaml
+python -m ripple scan code/samples/atlas --org-pack $ORG                                               # full scan
+python -m ripple scan code/samples/atlas --patch code/samples/atlas/exercises/candidate-b.patch --org-pack $ORG   # diff scan: BLOCK
+python -m ripple scan . --staged                                   # the staged change, before it is committed
+python -m ripple scan . --base origin/main --head HEAD             # a branch, in CI
+python -m ripple fix F-xxxx --scan S-xxxx --verify                 # patch plus proof
+python -m ripple eval -o docs/EVALUATION.md --verify-fixes         # the evaluation
+scripts/e2e.sh                                                     # the whole flow, locally
+```
+Exit status: 0 = PASS or WARN, 1 = BLOCK, 2 = usage or runtime error.
+
+Where it runs in a developer's day:
+
+| When | How | Doc |
+|---|---|---|
+| After `git add`, before the commit exists | `code/hooks/install-pre-commit.sh` | [`docs/PRECOMMIT.md`](docs/PRECOMMIT.md) |
+| On a pull request | `.github/workflows/ripple-pr.yml`: one comment, SARIF, failed check on BLOCK | [`docs/PIPELINES.md`](docs/PIPELINES.md) |
+| In the browser | Review, Decision memory and Audit screens | `http://localhost:8080` |
+
+In the UI, choose the Atlas sample and `candidate-a.patch` (PASS) or `candidate-b.patch` (BLOCK).
+
+## Results
+Measured on the organisers' Atlas sample with our own labels; the organisers' answer key is not available.
+Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
+
+| Scenario | Result |
+|---|---|
+| A. Full repository | 16 of 16 labelled conditions reported with the expected verdict, including 3 false-positive traps explained as non-actionable |
+| B. Diff, 7 patches, 14 expected statuses | Adaptive context 14/14; changed files only 13/14; naive full scan plus diff 11/14. Gate correct on 7 of 7 |
+| C. Decision memory | Drift suspends two decisions when a change breaks their assumption; a harmless edit leaves the decision in force |
+| Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
+
+We wrote the rules while studying Atlas, so these scores show fit to that repository, not accuracy on unseen
+code. The evaluation file also records runs on public repositories the team did not write.
 
 ## Tech stack
-- **Frontend:**
-- **Backend:**
-- **Database:**
-- **Other (LLM/GenAI APIs, infra, etc.):**
+- **Frontend:** HTML, CSS and JavaScript served by the API; no framework and no build step.
+- **Backend:** Python 3.14, FastAPI, Uvicorn, Pydantic. Rules for sinks, guards and authorisation are YAML packs.
+- **Database:** none. Scans, the baseline cache and the hash-chained decision ledger are files under `RIPPLE_HOME`.
+- **Other:** Bandit as a second detector; SARIF 2.1.0 import and export; an optional local model
+  (OpenAI-compatible endpoint, for example LM Studio or Ollama) that drafts reviewer reasoning. It is off by
+  default (`LLM_PROVIDER=none`), advisory only, and cannot change a status, a score, a decision or the gate.
+
+Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirements.txt)):
+
+| Package | Used for | Licence |
+|---|---|---|
+| FastAPI, Uvicorn | HTTP API and UI server | MIT, BSD-3-Clause |
+| Pydantic, pydantic-settings | data contracts | MIT |
+| PyYAML | knowledge packs and policy | MIT |
+| packaging | dependency version comparison | Apache-2.0 / BSD-2-Clause |
+| Bandit | second detector, runs offline | Apache-2.0 |
+| pytest, pytest-cov, httpx | tests, and running a target repository's tests to verify a fix | MIT, MIT, BSD-3-Clause |
+| SQLAlchemy, email-validator | needed only to run the Atlas sample's own tests inside the fix verifier | MIT, Unlicense |
 
 ## Security
-Briefly describe: where secrets/config come from (should be `.env`, never
-committed — see `.env.example`), whether/how you handle any PII in your
-data, and anything else a reviewer should know.
+- **Secrets and configuration** come from environment variables listed in [`.env.example`](.env.example). Nothing
+  secret is committed. Credential-looking strings under `code/samples/atlas*` are the organisers' documented
+  fictional values, kept for the scanner to find.
+- **Data.** Only the organisers' synthetic sample and our own synthetic patches. No PII, no production data, no
+  confidential code.
+- **Offline.** No network call at scan time or in tests. The advisory list is a bundled snapshot.
+- **Inputs.** The API only opens repositories and patches inside the samples folder; diff paths are checked so a
+  patch cannot write outside the working copy.
+- **Actions.** Ripple never changes a repository. A fix is applied to a copy, verified, and offered; a person
+  commits it. Waiving a critical or high finding needs a second approver.
+- **Running a repository's tests** to verify a fix executes that repository's code; do this only for code you trust.
+- The container runs as a non-root user. The API has no authentication of its own: run it behind the
+  organisation's access controls.
+
+## Known limitations
+- Data flow and the call graph are implemented for Python, with FastAPI and Flask conventions. Infrastructure
+  checks cover Terraform, Dockerfile and compose. Other languages come in through imported SARIF.
+- Calls are resolved by name and import; dynamic dispatch and library internals are not followed. Each scan's
+  coverage section states what was not analysed.
+- A PASS means none of the implemented checks fired on the selected scope. It is not proof that code is secure.
+- The optional model has been tested with simulated replies only.
+- Decisions, trade-offs and the questions we asked the problem owners: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+  Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 
 ## Team
-Team name and members are in `submission.yaml`. Add each member's role here:
-- [Member name](https://github.com/<username>): role
-
----
-### Must-have files (delete this section before submitting)
-We build, test and run every repo automatically from a fresh clone, without internet access, before the judges
-review the finalists. A repo that builds and runs gets credit for those checks. If it doesn't build in our sandbox,
-you don't lose points for it: those checks just aren't scored, and organisers look at it by hand. A repo with **no
-Dockerfile** (or still the placeholder) can't earn them at all.
-
-Use the **Submission self-check** to make sure yours works: **Actions → Submission self-check → Run workflow**, then
-open the run's Summary (or run `bash .github/scripts/self-check.sh` if you have Docker). It's advisory and doesn't
-affect your score. Run it after big changes and once more before the freeze.
-
-| File | Why it matters |
-|---|---|
-| Your own `Dockerfile` at the repo root (or in `code/`) | We build and start your app from it. The `Dockerfile` in the template is a **placeholder** with the rules in it: replace the whole file |
-| Every file your Dockerfile copies, e.g. `code/requirements.txt` / `package.json` / `pom.xml` / `go.mod` | A missing one fails the build: in our dry run, 2 of 10 builds failed on a missing `code/requirements.txt` |
-| Your test tool **inside the image**: `pytest` in `requirements.txt` / `jest` in `devDependencies` | We run your tests inside your own image; without the test tool they can't run at all |
-| An app that listens on `0.0.0.0` on the port your Dockerfile `EXPOSE`s, ideally with a `GET /health` route | We start the container and check it answers; `127.0.0.1`/`localhost` can't be reached from outside the container |
-| Tests under `code/test/` that pass **without internet** | Tests run with no network: mock LLM and other external API calls |
-| `README.md` (your own, all sections), `artifacts/arch/` diagram, `artifacts/demo/DEMO.md` link | Scored as artifacts |
-| Your deck in `docs/` (`CodeItOn_LT_Demo_UC##_Team##_2026.pptx`), copied from `docs/Presentation template/` | Used for the finalist presentation and judging |
-| `.env.example` (names only, no real values) and `submission.yaml` as we filled it in | Needed to start the app; identifies your team |
-
-Or check it by hand from a fresh clone:
-```bash
-git clone <this-repo-url> check && cd check
-docker build -t check .
-docker run --rm --network=none check python -m pytest   # or: npm test / mvn -o test
-```
-
-### Submission checklist (delete before submitting)
-- [ ] Deleted all `Delete this file` placeholder READMEs under `code/src`, `code/test`, `artifacts/arch`, `artifacts/demo`
-- [ ] Left `submission.yaml` as the organisers filled it in (team and use case come from the roster)
-- [ ] Added a real architecture diagram to `artifacts/arch/`
-- [ ] Added a demo link to `artifacts/demo/DEMO.md` **before the 06:00 hard freeze** (unlisted YouTube / Loom)
-- [ ] Added your deck to `docs/` as `CodeItOn_LT_Demo_UC##_Team##_2026.pptx`, every `[placeholder]` filled in, guidance slide deleted
-- [ ] Replaced the placeholder `Dockerfile` with your own; it builds **from a fresh clone** (every file it copies is committed) and the app responds on its exposed port
-- [ ] Tests exist under `code/test`, the test tool is installed in the image, and they pass with no internet
-- [ ] `.env.example` lists every required environment variable (no real secrets)
-- [ ] No committed secrets, API keys, or real personal data anywhere in the repo
-- [ ] Ran **Actions → Submission self-check → Run workflow** on your final code: green (or you know why it isn't)
-- [ ] Everything pushed before **06:00**: the repo becomes read-only then, with no grace period
+Team T49. Members are in [`submission.yaml`](submission.yaml).
+- [saksham-seth](https://github.com/saksham-seth): integrator; engine, decision memory, fix verifier, evaluation
+- [SM-247](https://github.com/SM-247): pipeline; pull-request workflow and the red-to-green demo
+- [divyanshkhurana06](https://github.com/divyanshkhurana06): reviewer summary, CVSS 3.1 breakdown, staged pre-commit check, optional model review, documentation
+- [Tummala-Dinesh](https://github.com/Tummala-Dinesh): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)
+- [Jagan-Lenka-70](https://github.com/Jagan-Lenka-70): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)
