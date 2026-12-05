@@ -188,7 +188,7 @@ def _route_context(b: _Builder, head: RepoIndex, base: RepoIndex, route: Route) 
             b.add("auth", g.file, g.start, g.end, route.key, f"{label} that {route.key} relies on: verify what it enforces", 2, g.short)
     siblings = [r for r in head.routes if r.file == route.file and r.router_var == route.router_var and r is not route]
     if route.auth_level is None:
-        used = {p.dependency.split(".")[-1] for s in siblings for p in s.params if p.dependency and s.auth_level}
+        used = {p.dependency.split(".")[-1] for s in siblings for p in s.params if p.dependency and s.requires_auth}
         for dep_name in sorted(used):
             if head.packs.auth_guard_for(dep_name) is None:
                 continue

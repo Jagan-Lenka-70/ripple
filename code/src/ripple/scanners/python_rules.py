@@ -392,6 +392,7 @@ def _rule_calls(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[
 # ---------------------------------------------------------------- module level
 def _module_secrets(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
     pattern = re.compile(index.packs.python["secret_name_pattern"])
+    exclude = re.compile(index.packs.python.get("secret_name_exclude") or r"(?!)")
     markers = [m.lower() for m in index.packs.python["placeholder_markers"]]
     assert info.tree is not None
     scopes: list[tuple[ast.stmt, str | None]] = [(n, None) for n in info.tree.body]
@@ -401,7 +402,7 @@ def _module_secrets(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for t in targets:
-            if not isinstance(t, ast.Name) or not pattern.search(t.id):
+            if not isinstance(t, ast.Name) or not pattern.search(t.id) or exclude.search(t.id):
                 continue
             literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= 8 and " " not in n.value]
             if not literals:

@@ -43,7 +43,7 @@ def language_of(path: Path) -> str:
 
 def is_test_path(rel: str) -> bool:
     parts = rel.replace("\\", "/").split("/")
-    return any(p in {"tests", "test", "testing", "fixtures"} for p in parts[:-1]) or parts[-1].startswith("test_") or parts[-1] == "conftest.py"
+    return any(p in {"tests", "test", "testing", "fixtures"} for p in parts[:-1]) or parts[-1].startswith("test_") or parts[-1] in {"conftest.py", "test.py", "tests.py", "testing.py"}
 
 
 @dataclass
@@ -102,6 +102,11 @@ class Route:
     router_var: str
     response_model: str | None
     user_inputs: list[Param]
+
+    @property
+    def requires_auth(self) -> bool:
+        """True when a caller must authenticate. "optional" auth is a deliberate public route."""
+        return self.auth_level is not None and self.auth_level != "optional"
 
     @property
     def key(self) -> str:
@@ -325,11 +330,41 @@ class RepoIndex:
                     self.callers[target].add(fn.qualname)
                 self.edges_resolved += 1
 
+    def _resolve_cross_file_aliases(self) -> None:
+        """`CurrentUser = Annotated[User, Depends(get_current_user)]` defined in one module and used in another."""
+        aliases = {name: dep for per_file in self.dependency_aliases.values() for name, dep in per_file.items()}
+        if not aliases:
+            return
+        for fn in self.functions.values():
+            for p in fn.params:
+                base = p.annotation.split("[")[0].split(".")[-1].strip()
+                if not p.dependency and base in aliases:
+                    p.dependency, p.dependency_args = aliases[base]
+
+    def _guard(self, dependency: str, args: list[str], depth: int = 0) -> tuple[str, str] | None:
+        """Auth guard for a dependency: named in a pack, or a dependency function that itself depends on a guard
+        (e.g. a permission check that takes the current user). Optional authentication is reported as such."""
+        g = self.packs.auth_guard_for(dependency)
+        if g:
+            optional = any(a.replace(" ", "") in {"required=False", "auto_error=False"} for a in args)
+            return ("optional" if optional else g[0]), g[1]
+        if depth >= 3:
+            return None
+        short = dependency.split(".")[-1]
+        fn = next((f for f in self.functions.values() if f.name == short and f.cls is None), None)
+        if fn is None:
+            return None
+        found = [(inner[0], f"{short}() depends on {p.dependency} → {inner[1]}")
+                 for p in fn.params if p.dependency and (inner := self._guard(p.dependency, p.dependency_args, depth + 1))]
+        return _strongest(found)
+
     def _extract_routes(self) -> None:
         verbs = set(self.packs.fastapi["route_verbs"])
         factories = set(self.packs.fastapi["router_factories"])
         non_input = set(self.packs.fastapi["non_input_types"])
+        self._resolve_cross_file_aliases()
         prefixes: dict[tuple[str, str], str] = {}
+        router_deps: dict[tuple[str, str], list[tuple[str, list[str]]]] = {}
         for info in self.files.values():
             if info.tree is None:
                 continue
@@ -338,9 +373,12 @@ class RepoIndex:
                     ctor = _call_name(node.value.func)
                     if ctor and ctor.split(".")[-1] in factories:
                         prefix = next((k.value.value for k in node.value.keywords if k.arg == "prefix" and isinstance(k.value, ast.Constant)), "")
+                        deps_kw = next((k.value for k in node.value.keywords if k.arg == "dependencies"), None)
                         for t in node.targets:
                             if isinstance(t, ast.Name):
                                 prefixes[(info.rel, t.id)] = str(prefix)
+                                if deps_kw is not None:
+                                    router_deps[(info.rel, t.id)] = _depends_list(deps_kw, self.packs)
         for fn in self.functions.values():
             for dec in fn.node.decorator_list:
                 if not (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in verbs):
@@ -351,17 +389,24 @@ class RepoIndex:
                 path = prefixes.get((fn.file, router_var), "") + dec.args[0].value
                 response_model = next((ast.unparse(k.value) for k in dec.keywords if k.arg == "response_model"), None)
                 deps = [p.dependency for p in fn.params if p.dependency]
-                auth_level, auth_ev = None, None
+                candidates: list[tuple[str, str]] = []
+                dec_deps = next((k.value for k in dec.keywords if k.arg == "dependencies"), None)
+                for name, args in [*router_deps.get((fn.file, router_var), []), *(_depends_list(dec_deps, self.packs) if dec_deps is not None else [])]:
+                    deps.append(name)
+                    guard = self._guard(name, args)
+                    if guard:
+                        level = f"role:{args[0]}" if guard[0] == "role" and args and "=" not in args[0] else guard[0]
+                        candidates.append((level, f"{fn.file}:{dec.lineno} dependencies=[Depends({name})] → {guard[1]}"))
                 for p in fn.params:
                     if not p.dependency:
                         continue
-                    guard = self.packs.auth_guard_for(p.dependency)
+                    guard = self._guard(p.dependency, p.dependency_args)
                     if guard:
-                        auth_level, auth_ev = guard[0], f"{fn.file}:{fn.start} parameter `{p.name}: {p.annotation or p.default}` → {guard[1]}"
-                        if guard[0] == "role" and p.dependency_args:
-                            auth_level = f"role:{p.dependency_args[0]}"
+                        level = f"role:{p.dependency_args[0]}" if guard[0] == "role" and p.dependency_args else guard[0]
+                        candidates.append((level, f"{fn.file}:{fn.start} parameter `{p.name}: {p.annotation or p.default}` → {guard[1]}"))
                     elif self.packs.explicit_auth and p.dependency.split(".")[-1] not in {"get_session", "get_settings", "get_db"}:
                         self.unknown_decorators.add(p.dependency)
+                auth_level, auth_ev = _strongest(candidates) or (None, None)
                 user_inputs = [
                     p for p in fn.params
                     if not p.dependency and p.annotation.split("[")[0].split(".")[-1] not in non_input and p.name not in {"self", "request"}
@@ -456,6 +501,18 @@ def _call_name(func: ast.expr) -> str | None:
     return None
 
 
+def _strongest(found: list[tuple[str, str]]) -> tuple[str, str] | None:
+    """Prefer a role check, then required authentication, then optional authentication."""
+    rank = lambda lv: 0 if lv.startswith("role") else (2 if lv == "optional" else 1)  # noqa: E731
+    return min(found, key=lambda g: rank(g[0])) if found else None
+
+
+def _depends_list(expr: ast.expr, packs: Packs) -> list[tuple[str, list[str]]]:
+    """Each Depends(...) in a `dependencies=[...]` list."""
+    items = expr.elts if isinstance(expr, (ast.List, ast.Tuple)) else [expr]
+    return [d for d in (_depends_in(e, packs) for e in items) if d]
+
+
 def _depends_in(expr: ast.expr, packs: Packs) -> tuple[str, list[str]] | None:
     markers = set(packs.fastapi["dependency_markers"])
     for node in ast.walk(expr):
@@ -464,6 +521,7 @@ def _depends_in(expr: ast.expr, packs: Packs) -> tuple[str, list[str]] | None:
             if isinstance(target, ast.Call):
                 name = _call_name(target.func) or ast.unparse(target.func)
                 args = [ast.literal_eval(a) if isinstance(a, ast.Constant) else ast.unparse(a) for a in target.args]
+                args += [f"{k.arg}={ast.unparse(k.value)}" for k in target.keywords if k.arg]
                 return name, [str(a) for a in args]
             return (_call_name(target) or ast.unparse(target)), []
     return None

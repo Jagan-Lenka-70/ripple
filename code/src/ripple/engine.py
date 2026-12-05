@@ -94,7 +94,7 @@ def _coverage(index: RepoIndex, analysed: set[str] | None) -> Coverage:
     cov.files_total = len(index.files)
     cov.files_analysed = len(index.files) if analysed is None else len(analysed)
     cov.routes = len(index.routes)
-    cov.routes_with_auth = sum(1 for r in index.routes if r.auth_level)
+    cov.routes_with_auth = sum(1 for r in index.routes if r.requires_auth)
     cov.edges_resolved, cov.edges_unresolved = index.edges_resolved, index.edges_unresolved
     cov.packs_matched = index.packs.matched + ([] if index.packs.explicit_auth else ["auth detection: name heuristics (no org pack auth_guards)"])
     cov.rules_run = RULE_GROUPS

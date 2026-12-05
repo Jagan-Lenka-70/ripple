@@ -8,4 +8,6 @@ http_client_calls: [requests.get, requests.post, requests.put, requests.request,
 weak_hashes: [md5, sha1]
 logger_methods: [debug, info, warning, error, exception, critical, log]
 secret_name_pattern: '(?i)(secret|passw|pwd|token|api[_-]?key|client[_-]?key|private[_-]?key|credential|_key$)'
+# Names that match the pattern above but hold a label, not a credential (e.g. HEADER_KEY = "Authorization").
+secret_name_exclude: '(?i)(header|_name$|_field$|prefix|_env$|_var$|_url$|_path$|_type$|_length$|_algorithm$|expire)'
 placeholder_markers: [example, changeme, placeholder, dummy, "<", "${", xxxx, your-, redacted]

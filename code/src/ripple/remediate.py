@@ -130,7 +130,7 @@ def _fix_missing_auth(f: Finding, index: RepoIndex) -> Fix:
     key = (f.sink_api or "").removeprefix("route:")
     route = next(r for r in index.routes if r.key == key)
     fn = index.functions[route.handler]
-    siblings = [r for r in index.routes if r.router_var == route.router_var and r.file == route.file and r.auth_level and r is not route]
+    siblings = [r for r in index.routes if r.router_var == route.router_var and r.file == route.file and r.requires_auth and r is not route]
     if not siblings:
         raise NoTemplate("no authenticated sibling route to copy the guard from")
     guard = next(p for p in siblings[0].params if p.dependency and index.packs.auth_guard_for(p.dependency))

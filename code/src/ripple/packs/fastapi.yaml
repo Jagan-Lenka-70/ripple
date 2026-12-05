@@ -10,3 +10,7 @@ non_input_types: [Session, Request, Response, Settings, BackgroundTasks, WebSock
 auth_name_heuristics: [auth, principal, current_user, require_role, require_user, verify_token, get_user, login_required]
 probe_paths: [/health, /healthz, /ready, /readyz, /live, /livez, /metrics, /ping]
 login_paths: [/auth/token, /token, /login, /signin, /auth/login, /oauth/token]
+# Path segments of routes that are public by design (sign-in, sign-up, account recovery). Missing-auth is not reported on them.
+public_path_markers: [login, logout, signin, signup, sign-up, register, access-token, refresh-token, password-recovery, reset-password, forgot-password, verify-email, oauth, callback]
+# Last path segment of operational probes (in addition to probe_paths).
+probe_segments: [health, healthz, health-check, healthcheck, ready, readyz, live, livez, ping]

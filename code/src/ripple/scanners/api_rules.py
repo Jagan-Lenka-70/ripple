@@ -19,17 +19,20 @@ def scan_routes(index: RepoIndex, files: set[str] | None = None) -> list[Finding
     out: list[Finding] = []
     probes = set(index.packs.fastapi["probe_paths"])
     logins = set(index.packs.fastapi["login_paths"])
+    public = set(index.packs.fastapi.get("public_path_markers", []))
+    probe_segments = set(index.packs.fastapi.get("probe_segments", []))
     for route in index.routes:
         if route.auth_level is not None or (files is not None and route.file not in files):
             continue
-        if any(route.path.endswith(p) for p in logins):
+        segments = [seg for seg in route.path.lower().split("/") if seg and not seg.startswith("{")]
+        if any(route.path.endswith(p) for p in logins) or any(m in segments for m in public):
             continue
         fn = index.functions[route.handler]
-        if route.path in probes:
+        if route.path in probes or (segments and segments[-1] in probe_segments and route.method in {"GET", "HEAD"}):
             out.append(_probe(index, route))
             continue
         siblings = [r for r in index.routes if r is not route and r.file == route.file and r.router_var == route.router_var]
-        guarded = [r for r in siblings if r.auth_level]
+        guarded = [r for r in siblings if r.requires_auth]
         docs = _requirement_docs(index, route)
         if not guarded and not docs:
             continue
