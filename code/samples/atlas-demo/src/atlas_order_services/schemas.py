@@ -35,6 +35,13 @@ class CustomerRead(ApiModel):
     created_at: datetime
 
 
+class CustomerSummary(ApiModel):
+    name: str
+    order_count: int
+    aggregate_order_total: int
+    recent_order_ids: list[int]
+
+
 class ProductRead(ApiModel):
     id: int
     sku: str

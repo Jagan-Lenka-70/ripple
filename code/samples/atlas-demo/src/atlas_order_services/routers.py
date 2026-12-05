@@ -17,6 +17,7 @@ from .schemas import (
     CallbackRequest,
     CustomerCreate,
     CustomerRead,
+    CustomerSummary,
     DocumentRead,
     DocumentWrite,
     OrderCreate,
@@ -73,6 +74,11 @@ def create_customer(session: SessionDependency, _: PrincipalDependency, payload:
 @router.get("/customers/{customer_id}", response_model=CustomerRead)
 def get_customer(session: SessionDependency, _: PrincipalDependency, customer_id: int) -> CustomerRead:
     return CustomerRead.model_validate(CustomerService().get_or_404(session, customer_id))
+
+
+@router.get("/customers/{customer_id}/summary", response_model=CustomerSummary)
+def get_customer_summary(session: SessionDependency, customer_id: str) -> CustomerSummary:
+    return CustomerService().summary(session, customer_id)
 
 
 @router.get("/products", response_model=Page[ProductRead])
