@@ -41,3 +41,22 @@ def test_atlas_sample_is_never_modified() -> None:
     diff("candidate-c-document-preview.patch")
     assert (ATLAS / "src" / "atlas_order_services" / "product_queries.py").read_text(encoding="utf-8") == before
     assert not (ATLAS / "tests" / "test_preview.py").exists()
+
+
+def test_logging_fix_is_verified_with_a_canary_test(atlas_full) -> None:
+    g3 = next(f for f in atlas_full.findings if f.rule_family == "sensitive_logging")
+    fix = propose_fix(g3, ATLAS, ORG)
+    assert fix.regression_test and "ripple-canary-cookie" in fix.regression_test
+    v = verify_fix(g3, ATLAS, fix, org_pack=ORG)
+    assert v.verdict == "VERIFIED", v.notes
+
+
+def test_exposed_path_traversal_fix_is_verified() -> None:
+    patch = patch_path("candidate-c-document-preview.patch").read_text(encoding="utf-8")
+    f = by_key(diff("candidate-c-document-preview.patch"))["path_traversal@DocumentStore.read_by_name"]
+    head = workdir() / "head"
+    apply_diff(ATLAS, parse_diff(patch), head)
+    fix = propose_fix(f, head, ORG)
+    assert fix.regression_path and fix.regression_path.endswith("_traversal.py")
+    v = verify_fix(f, ATLAS, fix, org_pack=ORG, base_patch=patch)
+    assert v.verdict == "VERIFIED", v.notes

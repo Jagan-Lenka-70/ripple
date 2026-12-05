@@ -45,7 +45,7 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
   engine.py                 full_scan(), diff_scan(), cached baseline under $RIPPLE_HOME/cache
   memory.py, ledger.py      decision memory, drift, applicability, hash chain, audit log
   policy.py, policy_default.yaml   gate
-  remediate.py              fix templates (sqli, missing_auth, logging, path) + verify_fix()
+  remediate.py              fix templates + regression-test templates (sqli, missing_auth, logging, path) + verify_fix()
   reports.py                PR-comment markdown, SARIF 2.1.0, JSON, assessment worksheet (organisers' template)
   store.py                  scans saved under $RIPPLE_HOME/scans
   cli.py / __main__.py      `python -m ripple …`
@@ -56,7 +56,7 @@ code/samples/atlas/         organisers' sample repo — NEVER EDIT
 code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite (offline, ~50 s locally, ~75 s in Docker)
+code/test/                  pytest suite: 73 tests, offline (~65 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -84,7 +84,8 @@ Exit codes: 0 = PASS/WARN, 1 = BLOCK (or failed verification / rejected approval
   full-scan + fingerprint diff 11/14. Gate correct on 7/7 (A PASS, B BLOCK). Diff scan ≈ 1.5 s.
 - Scenario C: drift suspends D2 (candidate C) and D3 (candidate D); the counter-case keeps D2; case 1 is likely_applicable;
   case 3 is a conflict; fix memory D5 is shown on candidate B's SQLi.
-- Fix verifier: G1, candidate-B SQLi and candidate-B auth are VERIFIED. The logging and path fixes are PARTIAL (no regression-test template).
+- Fix verifier: 5/5 fixes VERIFIED (G1 SQLi, G3 logging, candidate-B SQLi, candidate-B auth, candidate-C exposed path traversal).
+  Each one: finding gone on rescan, repo tests pass (~93% coverage), generated regression test fails before and passes after.
 - Unseen-repo test (`test_generality.py`): a new unauthenticated SQLi in a tiny FastAPI app gets BLOCK.
 - **Caveat to state honestly:** we built the rules while studying Atlas, so the Atlas scores show fit, not accuracy on unseen code.
 

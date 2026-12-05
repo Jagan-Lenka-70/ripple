@@ -103,6 +103,7 @@ The command gives an exit code. 0 = PASS or WARN. 1 = BLOCK. 2 = error.
 | Change reviews: correct status | 14 of 14 (changed files only: 13; plain scanner with a diff: 11) |
 | Correct gate result | 7 of 7 patches |
 | Decision memory checks | 6 of 6 |
+| Repairs that Ripple proves (VERIFIED) | 5 of 5 |
 | Time for one change review | approximately 1.5 seconds |
 
 **Caution:** We made the rules with the Atlas sample. These numbers show that the design operates on Atlas.

@@ -60,7 +60,7 @@ scenario is mandatory.
 4. **Pre-commit:** a `.pre-commit-hooks.yaml` (or a documented `.git/hooks/pre-commit` snippet) that runs `ripple scan --staged`. Test it once by hand.
 
 ### Part 2: Detection depth (23:00 → 01:00, only after Part 1 works)
-5. Add rules **only** for issues a bank's Python services really hit. Each rule needs a positive test, a negative test and no new false positive on Atlas. Candidates, in order:
+5. **Conditional:** add a rule **only** for a real miss that the evaluator (seat 4) finds on external repos, or that Fable's list asks for. No speculative rules. Each rule needs a positive test, a negative test and no new false positive on Atlas. Candidates, in order:
    - JWT decode with verification off
    - `requests`/`httpx` with `verify=False` (check whether it already exists in `python_rules.py` first)
    - open redirect from a request parameter

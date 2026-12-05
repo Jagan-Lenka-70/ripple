@@ -52,14 +52,14 @@ Priority: **P1** = needed for a complete submission, **P2** = raises the score c
 | # | Item | Priority | Notes |
 |---|---|---|---|
 | C1 | **Run Ripple on 2–3 small public Python repos** we did not write; record time/findings/false positives in EVALUATION.md; fix the worst false positives | P1 | Biggest credibility gap: rules were built while studying Atlas. Do this offline-safe (clone before, never in tests). |
-| C2 | Expand rule coverage carefully: XSS in templates, `requests` with `verify=False` already, open redirect, JWT `verify=False`, insecure random for tokens | P2 | Only rules a bank's Python services actually hit. Each needs a test. |
+| C2 | **Conditional:** add a rule only for a real miss found by C1 (external repos). Candidates: XSS in templates, `requests` with `verify=False` already, open redirect, JWT `verify=False`, insecure random for tokens | P2 | Only rules a bank's Python services actually hit. Each needs a test. |
 | C3 | Real SCA advisories for Atlas's `uv.lock` (OSV snapshot frozen at build time) | P2 | Today no advisory matches. Show the mechanism with a frozen snapshot; never call the network in tests. |
-| C4 | Multi-language bonus: Terraform/Docker done; add a small JS/TS or Java rule pack *only if* cheap | P3 | Bonus criterion; don't let it eat P1 time. |
+| C4 | Multi-language bonus pack | **Cut** | Bonus only; costs P1 time. Terraform/Docker/compose already count. | Bonus criterion; don't let it eat P1 time. |
 
 ### D. Remediation (15%)
 | # | Item | Priority | Notes |
 |---|---|---|---|
-| D1 | Regression-test templates for logging (G3) and path traversal (candidate C) → turn PARTIAL into VERIFIED | P2 | Templates in `remediate.py`; tests in `code/test/test_remediation.py`. |
+| D1 | ✅ Done: regression-test templates for logging (G3) and path traversal (candidate C); 5/5 fixes VERIFIED | — | Templates in `remediate.py`; tests in `code/test/test_remediation.py`. |
 | D2 | "Apply fix" output as a downloadable patch + suggested commit message in the UI | P3 | |
 
 ### E. Explainability / UX (10%)
@@ -71,7 +71,7 @@ Priority: **P1** = needed for a complete submission, **P2** = raises the score c
 ### F. Optional AI layer (decide, don't drift)
 | # | Item | Priority | Notes |
 |---|---|---|---|
-| F1 | **Decide** whether to build the guarded LLM review of the bounded context pack (plan/02 §3.13, A7) | Decide by 19:00 | Owner's threat is "frontier models find it after prod". Value: catches what rules miss. Cost: model-risk review, non-determinism, data leaving the bank. If built: off by default, cites file:line or dropped, never changes status/severity/decisions, redacts secrets. |
+| F1 | **Presumed cut** unless Fable makes a strong case: decide whether to build the guarded LLM review of the bounded context pack (plan/02 §3.13, A7) | Decide by 19:00 | Owner's threat is "frontier models find it after prod". Value: catches what rules miss. Cost: model-risk review, non-determinism, data leaving the bank. If built: off by default, cites file:line or dropped, never changes status/severity/decisions, redacts secrets. |
 
 ### G. Integration (owner: integrator)
 | # | Item | Priority |
