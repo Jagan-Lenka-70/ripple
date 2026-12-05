@@ -1,13 +1,15 @@
 # Ripple: adaptive, context-aware vulnerability detection and remediation
 
-UC10, Shift-Left Security. Ripple stops high-severity issues before merge, explains each one with evidence,
-proves its fixes, and keeps engineering decisions honest when the code changes. It runs as one pipeline step on
-top of the scanners a bank already has.
+UC10, Shift-Left Security. Ripple checks a change at staging: after `git add`, before the commit exists. That is
+two steps earlier than a pipeline check such as GitHub Actions, which runs after the push. Ripple stops
+high-severity issues there, explains each one with evidence, proves its fixes, and keeps engineering decisions
+honest when the code changes. It runs on top of the scanners a bank already has.
 
 Every line of the problem statement and the FAQ, with where it is met: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 The website analyses your own code: upload a repository as a zip archive, then analyse all of it or paste a diff.
 
 ## Table of Contents
+- [Two steps to the left](#two-steps-to-the-left)
 - [Problem](#problem)
 - [Solution](#solution)
 - [Architecture](#architecture)
@@ -18,6 +20,34 @@ The website analyses your own code: upload a repository as a zip archive, then a
 - [Known limitations](#known-limitations)
 - [Future enhancements](#future-enhancements)
 - [Team](#team)
+
+## Two steps to the left
+A change passes four points on its way to production. Most security checks sit at the third or the fourth.
+
+| Point | What usually checks the change there | Ripple |
+|---|---|---|
+| 1. `git add` (staging) | Nothing | **Checks the staged change here**: commit hook and VS Code extension |
+| 2. `git commit` | Nothing | The hook refuses the commit when the change is blocked |
+| 3. `git push`, pull request | Pipeline scanners, for example GitHub Actions | The same check runs again and cannot be skipped |
+| 4. After deployment | Enterprise-wide scans, where the problem statement says findings arrive today | Findings made this late are fed back with `ripple learn` |
+
+Moving the check from the push to staging is a shift left by two steps.
+
+- **Why staging.** It is the earliest point where a change exists as one defined unit: the staged diff against
+  the last commit. No commit exists yet, nothing has left the developer's machine, and the developer still has the
+  change in mind. Any earlier, there is no stable change to compare with a base.
+- **What runs.** The same engine as the pull-request check, on the staged diff with the repository as context. It
+  blocks only what the change introduced, modified or exposed at critical or high severity; older findings are
+  reported and do not block.
+- **How fast.** 0.5 to 0.9 s from command to verdict on a laptop, three runs on the sample change; 1.4 s inside
+  the container. Measured on the Atlas sample only.
+- **What the developer sees.** In VS Code the line that caused a finding is underlined as soon as it is staged. On
+  `git commit` the terminal names each blocking finding, the changed line that caused it and the command for a
+  verified fix, and the commit is not created (exit status 1).
+- **What it does not replace.** A developer can skip the hook with `git commit --no-verify`, so the pull-request
+  check stays as the gate that cannot be skipped.
+
+Set-up and settings: [`docs/PRECOMMIT.md`](docs/PRECOMMIT.md) for the hook, [`docs/IDE.md`](docs/IDE.md) for the editor.
 
 ## Problem
 The use case is in [`USE_CASE.md`](USE_CASE.md); the official problem statement and FAQ are in [`docs/`](docs/).
