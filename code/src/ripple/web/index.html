@@ -31,10 +31,11 @@
       </div>
       <div class="seg" role="radiogroup" aria-label="What to analyse">
         <select id="mode" class="hidden"><option value="full">Repository</option><option value="diff">Change</option><option value="release">Release</option></select>
-        <button type="button" role="radio" data-mode="full" class="on" aria-checked="true" title="Review the whole repository">Repository</button>
-        <button type="button" role="radio" data-mode="diff" aria-checked="false" title="Review a change: what it caused, exposed or resolved">Change</button>
+        <button type="button" role="radio" data-mode="full" class="on" aria-checked="true" title="Scenario A: review the whole repository">Repository</button>
+        <button type="button" role="radio" data-mode="diff" aria-checked="false" title="Scenario B: review a change: what it caused, exposed or resolved">Change</button>
         <button type="button" role="radio" data-mode="release" aria-checked="false" title="Release gate: the whole build, old findings included">Release</button>
       </div>
+      <div class="status-line">Scenario A: Repository · Scenario B: Change · Scenario C: Decision memory</div>
       <div id="change-box" class="hidden">
         <label id="sample-patch-label">Sample change
           <select id="patch"><option value="">None</option></select>

@@ -72,7 +72,7 @@ code/samples/patches/       our extra patches (candidate C, D, counter-case, mem
 code/samples/polyglot/      third sample (Node, Java, Go, C#) for the other-language rules; code/ide/vscode-extension is the VS Code extension (docs/IDE.md)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 220 tests, offline (~45 s locally)
+code/test/                  pytest suite: 218 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -135,6 +135,6 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
 - Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`).
   `main` must be moved to each new commit on `ripple-prototype`; only `main` is evaluated.
-- No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. JavaScript, TypeScript and Java have statement rules with routes, guards and callers one call deep; Go and C# statement rules only (`scanners/pattern_rules.py`); other languages come in through SARIF.
+- XSS only for `mark_safe()`/`Markup()`. No rule for XXE, CSRF, mass assignment, rate limits or business logic. JavaScript, TypeScript, Java, Go and C# have statement rules with routes, guards and callers one call deep (`scanners/pattern_rules.py`); other languages come in through SARIF.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.

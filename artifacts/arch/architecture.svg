@@ -23,8 +23,8 @@
 <text x="252.0" y="132.0" font-size="15" fill="#17324D" text-anchor="start">Files, functions and the call</text>
 <text x="252.0" y="151.8" font-size="15" fill="#17324D" text-anchor="start">graph.</text>
 <text x="252.0" y="183.6" font-size="15" fill="#17324D" text-anchor="start">Routes and their guards:</text>
-<text x="252.0" y="203.4" font-size="15" fill="#17324D" text-anchor="start">FastAPI, Flask, Django,</text>
-<text x="252.0" y="223.2" font-size="15" fill="#17324D" text-anchor="start">OpenAPI.</text>
+<text x="252.0" y="203.4" font-size="15" fill="#17324D" text-anchor="start">Python, Express, Spring,</text>
+<text x="252.0" y="223.2" font-size="15" fill="#17324D" text-anchor="start">Go, C#, OpenAPI.</text>
 <text x="252.0" y="255.0" font-size="15.5" fill="#2367A8" text-anchor="start" font-weight="700">Names are data</text>
 <text x="252.0" y="276.0" font-size="15" fill="#17324D" text-anchor="start">Sinks, guards and cleaners</text>
 <text x="252.0" y="295.8" font-size="15" fill="#17324D" text-anchor="start">come from YAML packs</text>
@@ -77,12 +77,12 @@
 <text x="1336.0" y="92.5" font-size="19" fill="#17324D" text-anchor="start" font-weight="700">Act</text>
 <rect x="1296" y="114" width="272" height="84" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="1308.0" y="138.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Policy gate</text>
-<text x="1308.0" y="159.0" font-size="14.5" fill="#17324D" text-anchor="start">Blocks only critical or high findings that</text>
-<text x="1308.0" y="177.8" font-size="14.5" fill="#17324D" text-anchor="start">the change caused.</text>
+<text x="1308.0" y="159.0" font-size="14.5" fill="#17324D" text-anchor="start">Change gate: critical or high it caused.</text>
+<text x="1308.0" y="177.8" font-size="14.5" fill="#17324D" text-anchor="start">Release gate: any left in the build.</text>
 <rect x="1296" y="206" width="272" height="84" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="1308.0" y="230.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Fix verifier</text>
-<text x="1308.0" y="251.0" font-size="14.5" fill="#17324D" text-anchor="start">Patch on a copy, re-scan, repository</text>
-<text x="1308.0" y="269.9" font-size="14.5" fill="#17324D" text-anchor="start">tests, new regression test.</text>
+<text x="1308.0" y="251.0" font-size="14.5" fill="#17324D" text-anchor="start">Ripple's patch or yours: re-scan,</text>
+<text x="1308.0" y="269.9" font-size="14.5" fill="#17324D" text-anchor="start">repository tests, new regression test.</text>
 <rect x="1296" y="298" width="272" height="84" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="1308.0" y="322.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Decision memory</text>
 <text x="1308.0" y="343.0" font-size="14.5" fill="#17324D" text-anchor="start">Assumptions re-checked on every</text>

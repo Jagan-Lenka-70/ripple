@@ -86,6 +86,9 @@ code is not reported as new.
 3. Scoring computes the CVSS 3.1 vector and score from that context, plus confidence and priority.
 4. In diff mode the base and head results are compared to give the status and the cause.
 5. Decision memory attaches earlier decisions and re-checks their assumptions; the gate decides; a fix can be verified.
+   There are two gates: the change gate blocks what the change caused, and the release gate (`scan --release`) blocks
+   any critical or high finding left in the build. A fix written by Ripple, a developer or an AI agent is proven the
+   same way (`fix --candidate`).
 
 ## Security controls
 - No network access at scan time or in tests; the advisory list is a bundled snapshot.
