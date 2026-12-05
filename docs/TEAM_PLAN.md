@@ -1,6 +1,6 @@
 # Team plan: from prototype to submission (T49 · UC10)
 
-Written Sat 5 Dec, 17:00 IST. Freeze: **Sun 6 Dec, 06:00 IST**. Only `main` is evaluated.
+Written Sat 5 Dec, 17:00 IST. **Scope for the night is frozen in `docs/STRATEGY.md`** (ranked improvements, do-not-build list, red team). Freeze: **Sun 6 Dec, 06:00 IST**. Only `main` is evaluated.
 Starting point for everyone: branch `ripple-prototype`. Read `CLAUDE.md` first (or `docs/TEAM_GUIDE_STE.md`).
 
 ## 0. How we win (the lens for every task)
@@ -35,8 +35,8 @@ Priority: **P1** = needed for a complete submission, **P2** = raises the score c
 | A3 | **Deck**: copy template to `docs/CodeItOn_LT_Demo_UC10_Team49_2026.pptx`, fill every placeholder, delete guidance slide, fill "AI Usage & Metrics" | P1 | Never edit `docs/Presentation template/`. Numbers from `docs/EVALUATION.md`. |
 | A4 | **Demo video** 3–5 min, unlisted YouTube/Loom, link in `artifacts/demo/DEMO.md` | P1 | Script: plan/03 §5 + `TEAM_GUIDE_STE.md` §5. Record by ~03:30. |
 | A5 | Delete remaining placeholders (`artifacts/*/README.md`), decide on `access.md` | P1 | |
-| A6 | `docs/DECISIONS.md`: questions we asked the problem owners + their answers + our design decisions and tradeoffs | P1 | "How we attack the problem and the questions we ask" is judged. |
-| A7 | `docs/BUSINESS_IMPACT.md`: SLA escalations avoided, triage hours saved (state assumptions), adoption cost, pilot plan (2 wk observe → 2 wk warn → block) | P1 | The page senior leads will read. Measured vs estimated must be labelled. |
+| A6 | ✅ Done: `docs/DECISIONS.md` (questions asked, decisions with alternatives, the four concerns, limits) | — | "How we attack the problem and the questions we ask" is judged. |
+| A7 | ✅ Done: `docs/BUSINESS_IMPACT.md` (measured vs estimated, adoption cost, 4-week pilot, risks). Pitch and Q&A: `docs/PITCH_AND_QA.md` | — | The page senior leads will read. Measured vs estimated must be labelled. |
 | A8 | Run the GitHub **self-check** workflow on `main` after the merge and once before 05:30 | P1 | Actions → Submission self-check → Run workflow. |
 
 ### B. Operationalisation (E2E flow is a mandatory scenario; CI/CD = 5% + "fit with their pipeline")
@@ -71,7 +71,7 @@ Priority: **P1** = needed for a complete submission, **P2** = raises the score c
 ### F. Optional AI layer (decide, don't drift)
 | # | Item | Priority | Notes |
 |---|---|---|---|
-| F1 | **Presumed cut** unless Fable makes a strong case: decide whether to build the guarded LLM review of the bounded context pack (plan/02 §3.13, A7) | Decide by 19:00 | Owner's threat is "frontier models find it after prod". Value: catches what rules miss. Cost: model-risk review, non-determinism, data leaving the bank. If built: off by default, cites file:line or dropped, never changes status/severity/decisions, redacts secrets. |
+| F1 | **Decided: not tonight** (`docs/STRATEGY.md` §3; stretch gate 23:00). Was: decide whether to build the guarded LLM review of the bounded context pack (plan/02 §3.13, A7) | Decide by 19:00 | Owner's threat is "frontier models find it after prod". Value: catches what rules miss. Cost: model-risk review, non-determinism, data leaving the bank. If built: off by default, cites file:line or dropped, never changes status/severity/decisions, redacts secrets. |
 
 ### G. Integration (owner: integrator)
 | # | Item | Priority |
@@ -90,7 +90,7 @@ and they own separate files, so merges stay clean. Give your AI tool `CLAUDE.md`
 |---|---|---|---|---|
 | **1. Coder A: integrator + core** (Saksham) | Claude Code | `code/src/ripple/` (except `scanners/`, `packs/`), `code/test/`, `Dockerfile`, all merges to `main` | G1–G3, D1 (PARTIAL → VERIFIED), E1 UI polish, E2 comparison view, core fixes for false positives that seats 4/5 find, F1 build *if* approved | `main` green, eval re-run, self-check passes |
 | **2. Coder B: pipeline + detection** | Claude Opus (Pro) | `.github/workflows/ripple-pr.yml`, `scripts/`, `.pre-commit-hooks.yaml`, `code/src/ripple/scanners/`, `code/src/ripple/packs/`, new tests for its rules | B1–B4 first (real PR red → green, recorded); then C2, C3 | A real PR shows the Ripple comment + failing check, then green after the fix; each new rule has a test and no new false positive on Atlas |
-| **3. Planner / red team** | Fable | `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md` (numbers + logic), Q&A list | Stress-test the idea against the judges' lens and the owners' four concerns (scale, data quality, "100%", guardrails); rank ≤5 improvements by value/cost/risk; make the F1 call; write the pitch logic and tradeoffs; review seat 1/2 PRs for "is this bloat?" | Ranked list by **19:00**; DECISIONS.md + BUSINESS_IMPACT.md + Q&A by 23:00 |
+| **3. Planner / red team** | Done by Coder A (Claude Code) | `docs/STRATEGY.md`, `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md`, `docs/PITCH_AND_QA.md` | ✅ Ranked improvements, do-not-build list (LLM layer: not tonight), red team, decisions, business case, pitch spine, 15 Q&A. Fable is now optional: use it to attack these four documents and send concrete corrections to Coder A. | Done 18:30 |
 
 ### Gemini seats (no code changes to `code/src/`; high-value human work)
 | Seat | Tool | Owns (files) | Tasks | Done when |
@@ -103,7 +103,7 @@ Do not paste bank-style secrets or teammates' personal data into any AI tool.
 
 ### Prompt documents to send
 - Coder B (Opus): `docs/prompts/OPUS_CODER_B.md`
-- Planner (Fable): `docs/prompts/FABLE_PLANNER.md`
+- Planner: done by Coder A; outputs in `docs/STRATEGY.md`. (Optional Fable review: paste `docs/STRATEGY.md`, `DECISIONS.md`, `BUSINESS_IMPACT.md`, `PITCH_AND_QA.md` and ask it to find weak arguments.)
 - Coder A is the Claude Code session that built the prototype; its task order is below.
 - The Gemini seats use their rows above plus `docs/TEAM_GUIDE_STE.md`.
 
@@ -111,8 +111,9 @@ Do not paste bank-style secrets or teammates' personal data into any AI tool.
 | Window (IST) | Task | Depends on |
 |---|---|---|
 | 17:30–19:00 | Support onboarding (answer questions, fix setup problems). D1: regression-test templates for logging and path traversal (PARTIAL → VERIFIED). | — |
-| 19:00–19:30 | Read the Fable improvement list; agree scope with the team; split new items between A and B by file ownership. | Fable D1 |
-| 19:30–23:00 | Build the agreed core items (for example E2: comparison view in the UI; E1: UI polish; F1 only if Fable says build). Review and merge Coder B's PRs into `ripple-prototype`. | Fable D1, Coder B PRs |
+| 18:30–19:00 | Planner work done (`docs/STRATEGY.md` etc.). Share with the team; confirm scope. | — |
+| 19:00–20:30 | Improvement #3: decision-memory JSON Schema + `docs/DECISION_MEMORY.md` + `ripple memory export --md` (FAQ Q16 deliverable). | — |
+| 20:30–23:00 | Improvement #5: comparison panel in the UI; E1 polish from seat 4's notes; README lines for VS Code SARIF (#4). Review and merge Coder B's PRs. | Coder B PRs, seat 4 notes |
 | 22:00–01:00 | Fix core false positives that the evaluator (seat 4) reports; keep tests green. | Seat 4 results |
 | 01:00–02:30 | Feature freeze. Re-run `ripple eval --verify-fixes`; update numbers in `CLAUDE.md` and `docs/EVALUATION.md`; give final numbers to seats 3 and 5. | All merges |
 | 02:30–03:30 | Drive the demo for the video recording (seat 5 records). | — |
@@ -124,14 +125,14 @@ Do not paste bank-style secrets or teammates' personal data into any AI tool.
 2. **Interfaces:** `models.py` and the CLI flags belong to Coder A. Coder B asks for any new field or flag; Coder A adds it within 30 min.
 3. **Branches:** `coder-a/*`, `coder-b/*`, `planner/*`, `eval/*`, `story/*`. PRs go into `ripple-prototype`, and only Coder A merges. Only Coder A merges to `main`.
 4. **Status:** a one-line update in the team chat at each checkpoint (what is done, what blocks you).
-5. **Scope freeze at 19:00** on Fable's list. A new idea after 19:00 goes to Fable for keep/cut first.
+5. **Scope freeze at 19:00** on `docs/STRATEGY.md`. A new idea after 19:00 goes to Coder A for keep/cut first.
 
 ## 4. Timeline
 
 | Time (IST) | Milestone |
 |---|---|
 | 17:00–17:30 | Everyone pulls `ripple-prototype` and runs the UI. Setup: `python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt`, or with Docker only: `docker build -t ripple . && docker run -p 8080:8080 --env-file .env.example ripple`. Commands: `TEAM_GUIDE_STE.md` §6. |
-| 19:00 | Seat 3 (Fable) delivers the ranked improvement list; team agrees on scope; F1 decision made. Scope freezes here. |
+| 19:00 | Scope frozen on `docs/STRATEGY.md` (done early by Coder A). Ask the SPOC about the demo-video length (FAQ says 5–10 min, guide says 3–5). |
 | 22:00 | Seat 4 sends external-repo results and false positives to seats 1/2. |
 | 23:00 | Feature PRs into `ripple-prototype` (seats 1, 2); README + diagram drafts (seat 5); DECISIONS.md + BUSINESS_IMPACT.md (seat 3). |
 | 01:00 | No new features after this. Bug fixes, eval re-run, numbers into deck/README. |

@@ -29,7 +29,7 @@ Read in this order. Do not skim the first five.
 4. `code/samples/atlas/` (the organisers' sample app; **never edit it**): `README.md`, `docs/architecture.md`, `exercises/` (candidate A clean, candidate B unauthenticated SQLi), `participant_reference/` (secure coding standard, assessment template, historical findings CSV).
 5. `plan/` 00 → 05 and `plan/MASTER_PROMPT.md`: the research, the scoring analysis and the design. Section 0 of `plan/05_STANDOUT_STRATEGY.md` has what the problem owners said.
 6. `CLAUDE.md`: what Ripple is, the module map, commands, measured results, rules.
-7. `docs/TEAM_PLAN.md`: what is not done and who owns what. **You are seat 2.**
+7. `docs/TEAM_PLAN.md` (who owns what; **you are seat 2**) and **`docs/STRATEGY.md` (the frozen scope: your items are #1 and #4)**. Also skim `docs/DECISIONS.md` and `docs/BUSINESS_IMPACT.md` so your work matches the pitch.
 8. `docs/EVALUATION.md`: current measured numbers.
 9. The code you will touch: `code/src/ripple/cli.py` (the `scan --base/--head/--staged` paths), `diffmode.py`, `reports.py` (PR comment + SARIF), `scanners/`, `packs/`, `catalog.py`, `findings.py`, `models.py` (read-only for you), and `code/test/`.
 
@@ -57,10 +57,10 @@ scenario is mandatory.
    `ripple-prototype` → check fails with the Ripple comment → push the verified fix
    (`ripple fix <id> --verify` prints it) → check goes green. Screenshot or record both states for the video. **Never merge this PR.**
 3. **`scripts/e2e.sh`:** the same steps locally (build → scan → comment file → SARIF → gate exit code → fix → rescan PASS). It is the fallback if Actions is slow.
-4. **Pre-commit:** a `.pre-commit-hooks.yaml` (or a documented `.git/hooks/pre-commit` snippet) that runs `ripple scan --staged`. Test it once by hand.
+4. **Pre-commit + IDE (STRATEGY #4):** a `.pre-commit-hooks.yaml` (or a documented `.git/hooks/pre-commit` snippet) that runs `ripple scan --staged`. Test it once by hand.
 
 ### Part 2: Detection depth (23:00 → 01:00, only after Part 1 works)
-5. **Conditional:** add a rule **only** for a real miss that the evaluator (seat 4) finds on external repos, or that Fable's list asks for. No speculative rules. Each rule needs a positive test, a negative test and no new false positive on Atlas. Candidates, in order:
+5. **Conditional:** add a rule **only** for a real miss that the evaluator (seat 4) finds on external repos, or that `docs/STRATEGY.md` asks for. No speculative rules. Each rule needs a positive test, a negative test and no new false positive on Atlas. Candidates, in order:
    - JWT decode with verification off
    - `requests`/`httpx` with `verify=False` (check whether it already exists in `python_rules.py` first)
    - open redirect from a request parameter
@@ -75,7 +75,7 @@ new test files `code/test/test_pipeline_*.py` and `code/test/test_rules_*.py`, a
 
 ## Files you must NOT edit (they belong to others)
 - **Coder A (Saksham):** `code/src/ripple/*.py` outside `scanners/` and `packs/` (engine, classify, context, memory, remediate, reports, api, cli, models), `code/src/ripple/web/`, existing test files, `Dockerfile`, `pytest.ini`, `CLAUDE.md`.
-- **Planner (Fable):** `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md`.
+- **Planner docs (Coder A):** `docs/STRATEGY.md`, `docs/DECISIONS.md`, `docs/BUSINESS_IMPACT.md`, `docs/PITCH_AND_QA.md`.
 - **Storyteller (Gemini):** `README.md`, `artifacts/`, the deck, `docs/PIPELINES.md`.
 - **Organisers, forbidden for everyone:** `submission.yaml`, `docs/Use case/`, `docs/Data and FAQs/`, `docs/Presentation template/`, `code/samples/atlas/`, `.github/workflows/self-check.yml`.
 

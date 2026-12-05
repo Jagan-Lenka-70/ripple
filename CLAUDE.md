@@ -3,7 +3,7 @@
 Working notes for anyone (human or agent) changing this repository. Read this before editing code.
 Status: **prototype** (not the final build). The core works end to end; polish (CI workflow, long docs, deck) is not done.
 Team version of this file in ASD-STE100 Simplified Technical English: `docs/TEAM_GUIDE_STE.md`.
-Remaining work and the 5-person split: `docs/TEAM_PLAN.md`.
+Remaining work and the 5-person split: `docs/TEAM_PLAN.md`. Frozen scope, red team: `docs/STRATEGY.md`. Decisions: `docs/DECISIONS.md`. Business case: `docs/BUSINESS_IMPACT.md`. Pitch + Q&A: `docs/PITCH_AND_QA.md`.
 
 ## 1. What we are building and why
 UC10 asks for *adaptive, context-aware vulnerability detection*: review a change with the right surrounding context,
