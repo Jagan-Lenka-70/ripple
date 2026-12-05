@@ -134,6 +134,19 @@ def get_scan(scan_id: str) -> dict[str, Any]:
         raise HTTPException(404, str(exc)) from exc
 
 
+@app.post("/api/scans/{scan_id}/model-review")
+def model_review(scan_id: str) -> dict[str, Any]:
+    """Advisory reasoning from an optional local model. Reads the stored scan; never modifies it."""
+    from . import model_review as mr
+    from .store import load_scan
+
+    try:
+        scan = load_scan(_home(), scan_id)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return mr.review(scan.model_dump(mode="json"))
+
+
 @app.get("/api/scans/{scan_id}/report", response_class=PlainTextResponse)
 def report(scan_id: str, format: str = "md") -> str:
     from .reports import render

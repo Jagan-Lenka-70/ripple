@@ -291,7 +291,8 @@ function reviewSummaryHtml(s) {
     <div><b>Checked</b>${list(s.checked)}</div>
     <div><b>Could not check</b>${list(s.not_checked)}</div>
     <div><b>Who needs to act</b>${s.actions.map((a) => `<div class="small" style="margin-top:4px"><b>${esc(a.who)}:</b> ${esc(a.what)}${a.items.length ? list(a.items) : ""}</div>`).join("")}</div>
-  </div><p class="small muted">${esc(s.caveat)}</p>`;
+  </div><p class="small muted">${esc(s.caveat)}</p>
+  <p><button class="small" id="model-review">Ask the local model about the open questions</button> <span id="model-review-out" class="small"></span></p>`;
 }
 
 // CVSS 3.1 base vector under the severity badge, each metric explained on hover.
@@ -301,3 +302,18 @@ function cvssHtml(f) {
   return `<div class="small muted" style="margin-top:3px">CVSS 3.1 <b>${f.severity.cvss_score.toFixed(1)}</b><br>${b.map((m) =>
     `<span title="${esc(m.name)}: ${esc(m.meaning)}">${esc(m.metric)}:${esc(m.value)}</span>`).join(" ")}</div>`;
 }
+
+// Optional local model: drafts reasoning for the findings a reviewer has to judge. Advisory only.
+document.addEventListener("click", async (ev) => {
+  if (ev.target.id !== "model-review") return;
+  const out = document.getElementById("model-review-out");
+  const id = (location.hash.match(/S-[\w-]+/) || [])[0] || (window.currentScan && window.currentScan.scan_id);
+  out.textContent = "asking...";
+  try {
+    const scanId = id || (await api("/api/scans"))[0].scan_id;
+    const r = await api(`/api/scans/${encodeURIComponent(scanId)}/model-review`, { method: "POST" });
+    out.innerHTML = !r.enabled ? esc(r.note) : (r.reviews.length ? `<ul class="list">${r.reviews.map((x) =>
+      `<li><b>${esc(x.vuln_type)}</b> <code>${esc(x.where)}</code>: ${esc(x.assessment.replace(/_/g, " "))}. ${esc(x.reasoning)} <i>${esc(x.question_for_owner)}</i></li>`).join("")}</ul>` : "No finding needs a judgement call.")
+      + (r.enabled ? ` <span class="muted">${esc(r.note)}</span>` : "");
+  } catch (e) { out.textContent = String(e.message || e); }
+});
