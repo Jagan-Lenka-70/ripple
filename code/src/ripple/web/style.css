@@ -63,3 +63,6 @@ tr.finding { cursor: pointer; } tr.finding:hover { background: #f7f9fc; } tr.na 
 .ok { color: var(--pass); font-weight: 600; } .bad { color: var(--block); font-weight: 600; }
 .form { display: grid; grid-template-columns: 140px 1fr; gap: 8px 12px; align-items: center; margin-top: 8px; }
 .form textarea { min-height: 60px; }
+.walk h3 { margin: 0 0 2px; } .walk-side { white-space: nowrap; } .walk-state { margin-right: 8px; font-size: 12.5px; }
+.walk-checks { list-style: none; margin: 8px 0 0; padding: 0; } .walk-checks li { margin: 8px 0; }
+.walk-detail { margin: 2px 0 0 20px; color: var(--muted); overflow-wrap: anywhere; } .walk-detail pre { max-height: 320px; overflow: auto; }

@@ -1,7 +1,7 @@
 # CLAUDE.md — Ripple (Code"IT"On 2026 · UC10 · Team 49)
 
 Working notes for anyone (human or agent) changing this repository. Read this before editing code.
-Status: **prototype**. The engine, the PR workflow, the pre-commit hook, `ripple learn` and the evaluations work end to end. The deck is in `docs/`. The demo video and the merge into `main` are the team's open items.
+Status: **prototype**. The engine, the PR workflow, the pre-commit hook, `ripple learn` and the evaluations work end to end. The deck is in `docs/`. `docs/REQUIREMENTS.md` maps each line of the problem statement and the FAQ to where it is met. The demo video is the team's open item.
 Team version of this file in ASD-STE100 Simplified Technical English: `docs/TEAM_GUIDE_STE.md`.
 Remaining work and the 5-person split: `docs/TEAM_PLAN.md`. Frozen scope, red team: `docs/STRATEGY.md`. Decisions: `docs/DECISIONS.md`. Business case: `docs/BUSINESS_IMPACT.md`. Pitch + Q&A: `docs/PITCH_AND_QA.md`.
 
@@ -59,15 +59,16 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
   reports.py                PR-comment markdown, SARIF 2.1.0, JSON, assessment worksheet (organisers' template)
   store.py                  scans saved under $RIPPLE_HOME/scans
   cli.py / __main__.py      `python -m ripple …`
-  api.py + web/             FastAPI app + vanilla JS UI (3 screens: Review, Decision memory, Audit)
+  api.py + web/             FastAPI app + vanilla JS UI (4 screens: Review, Decision memory, Audit, Requirement walkthrough)
   demo.py                   seeds Atlas decisions D1–D5 (used by UI button, eval, tests)
   evaluate.py               `ripple eval` → docs/EVALUATION.md
+  walkthrough.py            `ripple walkthrough` and the Requirement walkthrough tab: each mandatory scenario, run live, with its checks
 code/samples/atlas/         organisers' sample repo — NEVER EDIT
 code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 159 tests, offline (~25 s locally)
+code/test/                  pytest suite: 172 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -119,8 +120,8 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.
 - Vanilla JS UI served by FastAPI instead of React (no build step, smaller image).
 - No Semgrep; Bandit and SARIF import cover the "existing scanners" story.
-- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`), a live run of the local model, and the merge of
-  `ripple-prototype` into `main`.
+- Not done yet: the demo video (link goes in `artifacts/demo/DEMO.md`) and a live run of the local model.
+  `main` must be moved to each new commit on `ripple-prototype`; only `main` is evaluated.
 - No rule for XSS, XXE, CSRF, mass assignment, rate limits or business logic. Code in languages other than Python comes in through SARIF only.
 - Exposed path traversal in candidate C scores medium 6.5 (authenticated, read-only). The plan expected high.
 - `access.md` (team names) is at the repo root. Decide whether it belongs in the submission.

@@ -58,6 +58,14 @@ configuration, API contracts, tests and requirement documents. Each selected ite
 considered and dropped are listed as pruned with the reason. A diff-only scan and an unrestricted full scan are both
 avoided, and the evaluation compares the three strategies on the same patches (`docs/EVALUATION.md`).
 
+## Finding correlation
+Ripple's own rules, Bandit and any imported SARIF file can report the same issue. Two results are treated as one
+finding when they are in the same file and rule family and sit within three lines of each other or in the same
+function. Ripple's own result stays the primary one because it carries the most evidence; the others add their
+tool name and their evidence. A finding that two tools agree on gets a higher confidence. In diff mode a finding
+is matched between the base and the changed code by a fingerprint that does not depend on line numbers, so moved
+code is not reported as new.
+
 ## Analysis flow for one finding
 1. A rule or an external scanner reports a candidate.
 2. Validation checks whether an entry point reaches it, whether caller-controlled input gets there, and whether a

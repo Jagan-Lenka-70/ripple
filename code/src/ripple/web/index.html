@@ -13,6 +13,7 @@
     <button role="tab" data-view="review" class="active">Review a change</button>
     <button role="tab" data-view="memory">Decision memory <span id="queue-badge" class="badge hidden"></span></button>
     <button role="tab" data-view="audit">Audit &amp; coverage</button>
+    <button role="tab" data-view="walk">Requirement walkthrough</button>
   </nav>
 </header>
 
@@ -37,6 +38,7 @@
       <h2>Review a change the way an AppSec engineer would</h2>
       <p>Pick a change and run the review. Ripple reads the changed lines, follows only the code that matters (callers, auth, contracts, tests),
         then tells you what this change <b>introduced</b>, <b>exposed</b> or <b>modified</b>, what was already there, and whether earlier decisions still hold.</p>
+      <p class="muted">To see every required scenario run in one place, open <b>Requirement walkthrough</b>.</p>
       <p class="muted">Suggested demo: <code>candidate-a.patch</code> (pass) → <code>candidate-b.patch</code> (block) → seed memory → <code>candidate-c-document-preview.patch</code> (an earlier decision is broken).</p>
     </div>
 
@@ -84,6 +86,16 @@
     <div class="card"><h2>Audit trail</h2><div id="chains"></div></div>
     <div class="card"><h3>Recent scans</h3><div id="scans"></div></div>
     <div class="card"><h3>Events</h3><div id="events"></div></div>
+  </section>
+  <!-- ================= Walkthrough ================= -->
+  <section id="view-walk" class="view hidden">
+    <div class="card row-between">
+      <div><h2>Requirement walkthrough</h2>
+        <p class="muted">Each step runs the engine now, on the bundled sample, and lists what it checked against the problem statement.
+          Nothing on this screen is recorded output: a check that fails is shown as failed.</p></div>
+      <div><button id="walk-all" class="primary">Run all steps</button><div id="walk-total" class="small muted" role="status"></div></div>
+    </div>
+    <div id="walk-steps"></div>
   </section>
 </main>
 

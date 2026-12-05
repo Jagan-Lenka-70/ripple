@@ -28,6 +28,7 @@ function show(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== `view-${view}`));
   if (view === "memory") loadMemory();
   if (view === "audit") loadAudit();
+  if (view === "walk") loadWalk();
 }
 
 // ------------------------------------------------------------ review
@@ -173,6 +174,7 @@ function openFinding(id) {
       <label for="d-why">Rationale</label><textarea id="d-why" placeholder="Why — the facts a later reviewer must re-check"></textarea>
       <label for="d-type">Assumption check</label><select id="d-type"><option value="manual">manual (engineer re-confirms)</option><option value="only_called_via">only_called_via</option><option value="value_from_allowlist">value_from_allowlist</option><option value="no_network_io">no_network_io</option><option value="route_has_auth">route_has_auth</option></select>
       <label for="d-params">Check parameters</label><input id="d-params" placeholder='JSON, e.g. {"function":"DocumentStore.read_by_name","callers":["DocumentService.read"]}'>
+      <label for="d-ev">Supporting evidence</label><div><select id="d-ev-type"><option>ticket</option><option>link</option><option>test</option><option value="control_id">control id</option><option>comment</option></select> <input id="d-ev" placeholder="optional, e.g. SEC-1042"></div>
       <label for="d-days">Valid for (days)</label><input id="d-days" type="number" value="90" min="1" max="90">
       <label for="d-actor">Your name</label><input id="d-actor" placeholder="e.g. alice.appsec">
       <span></span><div><button id="d-save">Record decision</button> <span id="d-out" class="small"></span></div>
@@ -204,7 +206,8 @@ async function saveDecision(f) {
   let params = {};
   try { params = $("#d-params").value.trim() ? JSON.parse($("#d-params").value) : {}; } catch { $("#d-out").textContent = "Check parameters must be JSON."; return; }
   const body = { scan_id: scan.scan_id, finding_id: f.id, disposition: $("#d-disp").value, rationale: $("#d-why").value, actor: $("#d-actor").value,
-    valid_days: Number($("#d-days").value), assumptions: [{ type, params, description: type === "manual" ? "engineer-confirmed condition" : `${type} ${JSON.stringify(params)}` }] };
+    valid_days: Number($("#d-days").value), assumptions: [{ type, params, description: type === "manual" ? "engineer-confirmed condition" : `${type} ${JSON.stringify(params)}` }],
+    evidence: $("#d-ev").value.trim() ? [{ type: $("#d-ev-type").value, value: $("#d-ev").value.trim() }] : [] };
   try {
     const d = await api("/api/decisions", { method: "POST", body: JSON.stringify(body) });
     $("#d-out").innerHTML = `<span class="ok">${esc(d.decision_id)} recorded (${esc(d.status)})</span>${d.status === "pending_approval" ? " — needs a second approver (four-eyes)" : ""}`;
@@ -238,10 +241,11 @@ async function refreshQueueBadge() {
 
 function decisionRow(d, actions) {
   const checks = d.assumptions.map((a) => `${esc(a.check?.type || "manual")}`).join(", ");
+  const evidence = (d.evidence || []).map((e) => `${esc(e.type.replace("_", " "))} ${esc(e.value)}`).join("; ");
   return `<tr><td><b>${esc(d.decision_id)}</b><div class="muted small">${esc(d.kind)} v${d.version}</div></td>
     <td><span class="status">${esc(d.status)}</span><div class="small muted">${esc(d.status_reason || "")}</div></td>
     <td>${esc(d.disposition)}${d.fix ? `<div class="small">fix: ${esc(d.fix.outcome || "")}</div>` : ""}</td>
-    <td class="small">${esc(d.rationale)}${checks ? `<div class="muted">checks: ${checks}</div>` : ""}</td>
+    <td class="small">${esc(d.rationale)}${checks ? `<div class="muted">checks: ${checks}</div>` : ""}${evidence ? `<div class="muted">evidence: ${evidence}</div>` : ""}</td>
     <td class="small">${esc(d.author)} → ${esc(d.approver || "—")}<div class="muted">${d.valid_until ? "until " + esc(d.valid_until) : ""}</div></td>
     <td>${actions ? actions(d) : ""}</td></tr>`;
 }
@@ -342,4 +346,72 @@ $("#compare-run").addEventListener("click", async () => {
     out.innerHTML = `<table><thead><tr><th>Finding</th>${head}</tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">All three approaches agree on this change.</td></tr>`}</tbody></table>
       <p class="small muted">${c.labelled ? `Labelled evaluation change (expected gate ${esc(c.expected_gate)}); ✓/✗ against the labels in code/eval/ground_truth.yaml.` : "Not a labelled change: the table shows only where the approaches disagree."}</p>`;
   } catch (e) { out.textContent = `Could not compare: ${e.message}`; }
+});
+
+// ------------------------------------------------------------ requirement walkthrough
+// Each step is run by the server on the bundled sample; this screen only shows what came back.
+let walkSteps = null;
+const walkResults = {};
+
+async function loadWalk() {
+  if (walkSteps) return;
+  walkSteps = await api("/api/walkthrough");
+  $("#walk-steps").innerHTML = walkSteps.map((s, i) => `<div class="card walk" id="walk-${esc(s.id)}">
+    <div class="row-between"><div><h3>${i + 1}. ${esc(s.title)}</h3><div class="small muted">${esc(s.refs)}</div></div>
+      <div class="walk-side"><span class="walk-state muted">not run</span> <button class="small walk-run" data-step="${esc(s.id)}">Run</button></div></div>
+    <p>${esc(s.asks)}</p><div class="walk-out"></div></div>`).join("");
+}
+
+function walkTotal() {
+  const done = Object.values(walkResults);
+  if (!done.length) return;
+  const checks = done.flatMap((r) => r.checks);
+  $("#walk-total").textContent = `${checks.filter((c) => c.ok).length} of ${checks.length} checks passed in ${done.length} of ${walkSteps.length} steps`;
+}
+
+async function runWalk(id) {
+  const card = document.getElementById(`walk-${id}`);
+  const state = card.querySelector(".walk-state");
+  const btn = card.querySelector(".walk-run");
+  btn.disabled = true;
+  state.className = "walk-state muted";
+  state.textContent = "running…";
+  try {
+    const r = await api(`/api/walkthrough/${encodeURIComponent(id)}`, { method: "POST" });
+    walkResults[id] = r;
+    state.className = `walk-state ${r.ok ? "ok" : "bad"}`;
+    state.textContent = `${r.ok ? "passed" : "failed"} · ${r.checks.filter((c) => c.ok).length}/${r.checks.length} checks · ${r.seconds} s`;
+    const rows = r.checks.map((c) => `<li><span class="${c.ok ? "ok" : "bad"}">${c.ok ? "✓" : "✗"}</span> <b>${esc(c.label)}</b>
+      ${c.detail ? `<div class="small walk-detail">${esc(c.detail)}</div>` : ""}
+      ${c.code ? `<details class="walk-detail"><summary class="small">show the output</summary><pre>${esc(c.code)}</pre></details>` : ""}</li>`).join("");
+    const open = (r.scans || []).map((s) => `<button class="small walk-open" data-scan="${esc(s.scan_id)}">Open ${esc(s.label)} in Review</button>`).join(" ");
+    card.querySelector(".walk-out").innerHTML = `<ul class="walk-checks">${rows}</ul>${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ""}${open ? `<div class="btns">${open}</div>` : ""}`;
+  } catch (e) {
+    state.className = "walk-state bad";
+    state.textContent = `error: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+    walkTotal();
+    refreshQueueBadge();
+  }
+}
+
+document.addEventListener("click", async (ev) => {
+  const t = ev.target;
+  if (t.classList && t.classList.contains("walk-run")) return runWalk(t.dataset.step);
+  if (t.classList && t.classList.contains("walk-open")) {
+    scan = await api(`/api/scans/${encodeURIComponent(t.dataset.scan)}`);
+    filter = null;
+    renderScan();
+    show("review");
+    window.scrollTo(0, 0);
+  }
+});
+
+$("#walk-all").addEventListener("click", async () => {
+  const btn = $("#walk-all");
+  btn.disabled = true;
+  await loadWalk();
+  for (const s of walkSteps) await runWalk(s.id);
+  btn.disabled = false;
 });

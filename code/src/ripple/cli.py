@@ -124,7 +124,7 @@ def cmd_fix(a: argparse.Namespace) -> int:
 
 
 def cmd_memory(a: argparse.Namespace) -> int:
-    from .memory import Assumption, MemoryStore
+    from .memory import Assumption, EvidenceRef, MemoryStore
 
     store = MemoryStore(Path(a.memory) if a.memory else ripple_home() / "memory")
     if a.mem_cmd == "import-csv":
@@ -147,8 +147,14 @@ def cmd_memory(a: argparse.Namespace) -> int:
             from .packs import load_packs
 
             index = RepoIndex(Path(a.repo), load_packs(Path(a.repo), a.org_pack))
+        evidence = []
+        for spec in a.evidence or []:
+            kind, _, value = spec.partition(":")
+            if kind not in {"ticket", "link", "test", "control_id", "comment"} or not value.strip():
+                raise ValueError(f"--evidence takes TYPE:VALUE with TYPE one of ticket, link, test, control_id, comment; got {spec!r}")
+            evidence.append(EvidenceRef(type=kind, value=value.strip()))  # type: ignore[arg-type]
         d = store.record(f, disposition=a.disposition, rationale=a.rationale, author=a.actor, assumptions=assumptions,
-                         valid_days=a.days, repo=scan.repo, index=index)
+                         valid_days=a.days, repo=scan.repo, index=index, evidence=evidence)
         print(f"{d.decision_id} recorded ({d.status}{': ' + d.status_reason if d.status_reason else ''})")
         return 0
     if a.mem_cmd == "approve":
@@ -225,6 +231,12 @@ def cmd_eval(a: argparse.Namespace) -> int:
     return eval_main(a)
 
 
+def cmd_walkthrough(a: argparse.Namespace) -> int:
+    from .walkthrough import main as walkthrough_main
+
+    return walkthrough_main(a)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ripple", description="Change-aware security review with decision memory.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -283,6 +295,7 @@ def build_parser() -> argparse.ArgumentParser:
                    choices=["false_positive", "accepted_risk", "mitigated_by_control", "needs_context", "true_positive", "fixed"])
     x.add_argument("--rationale", required=True)
     x.add_argument("--assume", action="append", help='machine-checkable assumption, e.g. only_called_via:{"function":"A.b","callers":["C.d"]}')
+    x.add_argument("--evidence", action="append", help="supporting evidence as TYPE:VALUE, e.g. ticket:SEC-1042 or link:https://wiki.example/waf (repeatable)")
     x.add_argument("--days", type=int, default=90)
     x.add_argument("--actor", required=True)
     x.add_argument("--scan", default="latest")
@@ -330,6 +343,12 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--output", "-o", help="write the markdown report here")
     e.add_argument("--verify-fixes", action="store_true", help="also run the fix verifier (slower)")
     e.set_defaults(func=cmd_eval)
+
+    w = sub.add_parser("walkthrough", help="run each mandatory scenario on the bundled sample and list what was checked")
+    w.add_argument("--step", choices=["full", "diff", "fix", "memory", "pipeline", "staged", "offline", "eval"], help="run one step only")
+    w.add_argument("--all", action="store_true", help="also run the labelled evaluation (about 20 s more)")
+    w.add_argument("--json", action="store_true", help="print the result as JSON")
+    w.set_defaults(func=cmd_walkthrough)
     return p
 
 

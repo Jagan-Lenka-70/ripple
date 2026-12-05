@@ -4,6 +4,9 @@ UC10, Shift-Left Security. Ripple stops high-severity issues before merge, expla
 proves its fixes, and keeps engineering decisions honest when the code changes. It runs as one pipeline step on
 top of the scanners a bank already has.
 
+Every line of the problem statement and the FAQ, with where it is met: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
+To see each mandatory scenario run, start the app and open the **Requirement walkthrough** tab.
+
 ## Table of Contents
 - [Problem](#problem)
 - [Solution](#solution)
@@ -13,6 +16,7 @@ top of the scanners a bank already has.
 - [Tech stack](#tech-stack)
 - [Security](#security)
 - [Known limitations](#known-limitations)
+- [Future enhancements](#future-enhancements)
 - [Team](#team)
 
 ## Problem
@@ -99,7 +103,7 @@ Without Docker (Python 3.14):
 ```bash
 python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt
 export PYTHONPATH=code/src
-.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 160 tests, offline
+.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 170 tests, offline
 APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
 ```
 
@@ -114,6 +118,7 @@ python -m ripple fix F-xxxx --scan S-xxxx --verify                 # patch plus 
 python -m ripple learn . --from findings.sarif                     # write the repository profile; learn from a missed finding
 python -m ripple learn . --approve staff_only --by "A. Reviewer"   # a person approves a proposed entry by name
 python -m ripple eval -o docs/EVALUATION.md --verify-fixes         # the evaluation
+python -m ripple walkthrough --all                                 # every mandatory scenario, with each check listed
 scripts/e2e.sh                                                     # the whole flow, locally
 ```
 Exit status: 0 = PASS or WARN, 1 = BLOCK, 2 = usage or runtime error.
@@ -124,9 +129,12 @@ Where it runs in a developer's day:
 |---|---|---|
 | After `git add`, before the commit exists | `code/hooks/install-pre-commit.sh` | [`docs/PRECOMMIT.md`](docs/PRECOMMIT.md) |
 | On a pull request | `.github/workflows/ripple-pr.yml`: one comment, SARIF, failed check on BLOCK | [`docs/PIPELINES.md`](docs/PIPELINES.md) |
-| In the browser | Review, Decision memory and Audit screens | `http://localhost:8080` |
+| In the browser | Review, Decision memory, Audit and Requirement walkthrough screens | `http://localhost:8080` |
 
-In the UI, choose the Atlas sample and `candidate-a.patch` (PASS) or `candidate-b.patch` (BLOCK).
+In the UI, choose the Atlas sample and `candidate-a.patch` (PASS) or `candidate-b.patch` (BLOCK). The
+**Requirement walkthrough** tab runs all mandatory scenarios with one button: full scan, diff scan, verified fix,
+decision memory, the flow from submission to deployment, and the staged check. Each step lists what it checked
+and links to the result in the Review screen. Demo run-sheet: [`artifacts/demo/DEMO.md`](artifacts/demo/DEMO.md).
 
 ## Results
 Measured on the organisers' Atlas sample with our own labels; the organisers' answer key is not available.
@@ -202,6 +210,15 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   only, not with a live model.
 - Decisions, trade-offs and the questions we asked the problem owners: [`docs/DECISIONS.md`](docs/DECISIONS.md).
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
+
+## Future enhancements
+- Data flow for Java and JavaScript or TypeScript. Today those languages come in through imported SARIF.
+- Rules for cross-site scripting, XML external entities, CSRF, mass assignment and missing rate limits.
+- A full advisory feed in place of the 12-advisory snapshot.
+- `learn` for input sources, sanitisers and new route styles, not only sinks and guards.
+- An editor plug-in that runs the staged check on save, and trend reporting across scans.
+- A pilot on one team's repository in observe mode, to measure precision and recall with labels made by that team.
+- A live test of the optional local model.
 
 ## Team
 Team T49. Members are in [`submission.yaml`](submission.yaml).

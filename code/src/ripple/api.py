@@ -228,6 +228,11 @@ def fix(scan_id: str, finding_id: str, req: FixRequest) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ decision memory
+class EvidenceIn(BaseModel):
+    type: str = Field(pattern="^(ticket|link|test|control_id|comment)$")
+    value: str = Field(min_length=1, max_length=300)
+
+
 class DecideRequest(BaseModel):
     scan_id: str
     finding_id: str
@@ -236,6 +241,7 @@ class DecideRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=80)
     valid_days: int = Field(90, ge=1, le=90)
     assumptions: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[EvidenceIn] = Field(default_factory=list, max_length=10, description="supporting evidence the engineer attaches: a ticket, link, test or control id")
 
 
 @app.get("/api/decisions")
@@ -251,7 +257,7 @@ def decision_history(decision_id: str) -> list[dict]:
 @app.post("/api/decisions")
 def decide(req: DecideRequest) -> dict[str, Any]:
     from .index import RepoIndex
-    from .memory import Assumption
+    from .memory import Assumption, EvidenceRef
     from .packs import load_packs
     from .store import find_finding, load_scan
 
@@ -262,7 +268,8 @@ def decide(req: DecideRequest) -> dict[str, Any]:
                               check={"type": a.get("type", "manual"), "params": a.get("params", {})}) for i, a in enumerate(req.assumptions, 1)]
     index = RepoIndex(repo, load_packs(repo, _org_pack(scan.repo)))
     d = _memory().record(f, disposition=req.disposition, rationale=req.rationale, author=req.actor, assumptions=assumptions,  # type: ignore[arg-type]
-                         valid_days=req.valid_days, repo=scan.repo, index=index)
+                         valid_days=req.valid_days, repo=scan.repo, index=index,
+                         evidence=[EvidenceRef(type=e.type, value=e.value) for e in req.evidence])  # type: ignore[arg-type]
     return d.model_dump(mode="json")
 
 
@@ -322,6 +329,25 @@ def seed_demo() -> dict[str, Any]:
     atlas = _repo("atlas")
     log = seed_atlas_memory(_home() / "memory", atlas, _org_pack("atlas"), atlas / "participant_reference" / "historical_findings.csv")
     return {"log": log}
+
+
+# ------------------------------------------------------------------ requirement walkthrough
+@app.get("/api/walkthrough")
+def walkthrough_steps() -> list[dict[str, str]]:
+    from .walkthrough import STEPS
+
+    return STEPS
+
+
+@app.post("/api/walkthrough/{step_id}")
+def walkthrough_run(step_id: str) -> dict[str, Any]:
+    """Run one mandatory scenario on the bundled sample now and return the checks it made."""
+    from . import walkthrough
+
+    try:
+        return walkthrough.run(step_id, walkthrough.Env.default(_home()))
+    except KeyError as exc:
+        raise HTTPException(404, f"unknown walkthrough step {step_id!r}") from exc
 
 
 def run() -> None:
