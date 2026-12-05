@@ -32,12 +32,12 @@ jobs:
       PYTHON: python
       CHANGE_LABEL: "PR #${{ github.event.pull_request.number }}"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0            # the merge base must be present
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
           cache: pip
@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload SARIF and the review
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ripple-review-pr-${{ github.event.pull_request.number }}
           path: ripple-out/
@@ -69,7 +69,7 @@ jobs:
       - name: Post or update the PR comment
         if: always() && hashFiles('ripple-out/comment.md') != ''
         continue-on-error: true    # a fork PR has a read-only token; the job summary still has the review
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const fs = require('fs');
