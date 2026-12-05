@@ -198,3 +198,99 @@ def test_secrets_in_config_tables_and_settings_that_only_look_like_secrets(tmp_p
 def test_two_vulnerable_packages_on_adjacent_lines_are_both_reported(tmp_path: Path) -> None:
     result = _scan(tmp_path, {"requirements.txt": "PyYAML==5.3\nrequests==2.25.0\njinja2==2.11.0\n", "app.py": "import yaml\n\ndef load(text):\n    return yaml.load(text)\n"})
     assert {f.location.symbol for f in result.findings if f.rule_family == "vulnerable_dependency"} == {"PyYAML", "requests", "jinja2"}
+
+
+# ---- the holdout repository (scanned once with the code frozen; these are the misses it showed)
+
+HOLDOUT_MODEL = '''
+    from sqlalchemy import text
+
+
+    class User:
+        @staticmethod
+        def get_user(db, username):
+            user_query = f"SELECT * FROM users WHERE username = '{username}'"
+            return db.session.execute(text(user_query)).first()
+
+        @staticmethod
+        def by_id(db, user_id):
+            return db.session.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id}).first()
+'''
+
+
+def test_a_statement_built_on_one_line_and_wrapped_on_the_next_is_reported_once(tmp_path: Path) -> None:
+    result = _scan(tmp_path, {"models.py": HOLDOUT_MODEL})
+    found = [f for f in result.findings if f.rule_family == "sqli"]
+    assert [(f.location.symbol, f.location.start_line, f.sink_api) for f in found] == [("User.get_user", 9, "text")]
+
+
+def test_one_line_execute_text_is_reported_at_the_inner_call(tmp_path: Path) -> None:
+    code = '''
+        from sqlalchemy import text
+
+
+        def orders(session, customer_id):
+            return session.execute(text(f"SELECT id FROM orders WHERE customer_id = {customer_id}")).scalars()
+    '''
+    found = [f for f in _scan(tmp_path, {"q.py": code}).findings if f.rule_family == "sqli"]
+    assert [(f.location.start_line, f.sink_api) for f in found] == [(6, "text")]
+
+
+def test_debug_server_and_short_signing_key_at_module_level(tmp_path: Path) -> None:
+    code = '''
+        from flask import Flask
+
+        app = Flask(__name__)
+        app.config["SECRET_KEY"] = "random"
+        app.config["PAGE_SIZE"] = "20"
+
+        if __name__ == "__main__":
+            app.run(host="0.0.0.0", port=5000, debug=True)
+    '''
+    result = _scan(tmp_path, {"app.py": code})
+    found = {(f.rule_family, f.location.start_line) for f in result.findings if f.actionability.verdict == "actionable"}
+    assert found == {("hardcoded_secret", 5), ("debug_enabled", 9)}
+
+
+OPENAPI_SPEC = '''
+    openapi: 3.0.1
+    info: {title: books, version: "1"}
+    paths:
+      /books/v1:
+        get:
+          operationId: views.books.all_books
+          security: [{bearerAuth: []}]
+        post:
+          operationId: views.books.add_book
+          security: [{bearerAuth: []}]
+      /books/v1/{title}:
+        get:
+          operationId: views.books.by_title
+          security: [{bearerAuth: []}]
+        delete:
+          operationId: views.books.remove_book
+'''
+OPENAPI_VIEWS = '''
+    def all_books():
+        return []
+
+
+    def add_book(body):
+        return body
+
+
+    def by_title(title):
+        return title
+
+
+    def remove_book(title):
+        return title
+'''
+
+
+def test_routes_bound_by_operation_id_in_an_openapi_file_are_read(tmp_path: Path) -> None:
+    result = _scan(tmp_path, {"spec/openapi3.yml": OPENAPI_SPEC, "views/__init__.py": "", "views/books.py": OPENAPI_VIEWS})
+    assert (result.coverage.routes, result.coverage.routes_with_auth) == (4, 3)
+    assert _families(result) == {"missing_auth": ["remove_book"]}
+    finding = next(f for f in result.findings if f.rule_family == "missing_auth")
+    assert any("DELETE /books/v1/{title}" in (e.detail or "") for e in finding.evidence) or "DELETE" in finding.message

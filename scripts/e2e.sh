@@ -66,6 +66,7 @@ step "6. Deploy check: start the corrected build and call its health route"
 RUN="$FIXED"
 PORT="${E2E_PORT:-18080}"
 PYABS="$(command -v "$PY")"
+case "$PYABS" in /*) ;; *) PYABS="$PWD/$PYABS" ;; esac
 (cd "$RUN" && exec env PYTHONPATH=src ATLAS_DATABASE_URL="sqlite+pysqlite:///$RUN/e2e.db" ATLAS_DOCUMENT_ROOT="$RUN/documents" \
    "$PYABS" -m uvicorn atlas_order_services.main:app --port "$PORT" --log-level warning >/dev/null 2>&1) &
 SERVER=$!

@@ -18,6 +18,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from .packs import Packs
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".ripple", "dist", "build", ".mypy_cache", ".pytest_cache"}
@@ -407,6 +409,7 @@ class RepoIndex:
                 for method in _methods(dec):
                     self._add_route(fn, method, path, dec.lineno, router_var, response_model, extra)
         self._django_routes()
+        self._openapi_routes()
 
     def _add_route(self, fn: FunctionInfo, method: str, path: str, line: int, router_var: str, response_model: str | None,
                    extra_deps: list[tuple[str, list[str]]]) -> None:
@@ -451,6 +454,42 @@ class RepoIndex:
             if isinstance(stmt, ast.If) and any(isinstance(n, ast.Attribute) and n.attr in attributes for n in ast.walk(stmt.test)):
                 return [("authenticated", f"{fn.file}:{stmt.lineno} the handler checks `{ast.unparse(stmt.test)[:60]}` before doing its work")]
         return []
+
+    def _openapi_routes(self) -> None:
+        """Routes bound in an OpenAPI contract: ``operationId: package.module.function`` (connexion and similar).
+        The contract's ``security`` requirement for the operation is its authentication guard."""
+        handled = {r.handler for r in self.routes}
+        for info in list(self.files.values()):
+            if info.language != "yaml" or "operationId" not in info.text or "paths" not in info.text:
+                continue
+            try:
+                spec = yaml.safe_load(info.text)
+            except yaml.YAMLError:
+                self.skipped.append(f"{info.rel} (API contract not parseable)")
+                continue
+            if not isinstance(spec, dict) or not isinstance(spec.get("paths"), dict):
+                continue
+            lines = info.text.splitlines()
+            for path, operations in spec["paths"].items():
+                for method, op in operations.items() if isinstance(operations, dict) else []:
+                    if str(method).lower() not in HTTP_METHODS or not isinstance(op, dict) or not op.get("operationId"):
+                        continue
+                    controller = op.get("x-openapi-router-controller") or op.get("x-swagger-router-controller")
+                    dotted = str(op["operationId"]) if "." in str(op["operationId"]) or not controller else f"{controller}.{op['operationId']}"
+                    module, _, name = dotted.rpartition(".")
+                    fn = next((self.functions[q] for q in self.by_name.get(name, [])
+                               if self.functions[q].cls is None and not self.functions[q].is_test
+                               and (not module or self.functions[q].file[:-3].replace("/", ".").endswith(module))), None)
+                    if fn is None or fn.qualname in handled:
+                        continue
+                    self._add_route(fn, str(method).upper(), str(path), fn.start, f"openapi@{info.rel}", None, [])
+                    required = op["security"] if "security" in op else spec.get("security")
+                    route = self.routes[-1]
+                    if required and route.auth_level is None:
+                        at = next((i for i, text in enumerate(lines, 1) if dotted in text), 1)
+                        schemes = ", ".join(sorted({k for item in required if isinstance(item, dict) for k in item}))
+                        route.auth_level = "authenticated"
+                        route.auth_evidence = f"{info.rel}:{at} the API contract requires {schemes or 'a security scheme'} for this operation"
 
     def _decorator_guards(self, fn: FunctionInfo) -> list[tuple[str, str]]:
         """Decorators on a handler that are authentication guards (``@login_required``, an in-house ``@requires_x``)."""

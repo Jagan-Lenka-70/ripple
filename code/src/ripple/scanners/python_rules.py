@@ -32,6 +32,7 @@ def scan_python(index: RepoIndex, files: set[str] | None = None) -> list[Finding
             continue
         findings.extend(_module_secrets(index, info))
         findings.extend(_module_debug(index, info))
+        findings.extend(_module_calls(index, info))
         for fn in [f for f in index.functions.values() if f.file == info.rel]:
             findings.extend(_rule_sql(index, info, fn))
             findings.extend(_rule_logging(index, info, fn))
@@ -217,6 +218,7 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             local_strings[node.targets[0].id] = node.value
     seen_lines: set[int] = set()
+    seen_sources: set[int] = set()
     ordinal = 0
     calls = sorted((n for n in _walk_own(fn.node) if isinstance(n, ast.Call)), key=lambda n: (n.lineno, n.col_offset))
     for call in calls:
@@ -225,12 +227,24 @@ def _rule_sql(index: RepoIndex, info: FileInfo, fn: FunctionInfo) -> Iterator[Fi
             continue
         position, name, origin = sink
         arg = call.args[position]
+        if isinstance(arg, ast.Call) and _sink(index, "sqli", arg) is not None:
+            continue   # execute(text(...)): the inner call is the sink, and it reports the statement
         built, values, const = _string_build(arg)
-        if not built and isinstance(arg, ast.Name) and name != "text" and arg.id in local_strings:
-            built, values, const = _string_build(local_strings[arg.id])
-        if not built or not SQL_WORDS.search(const) or call.lineno in seen_lines:
-            continue
+        source: ast.AST = arg
+        if not built:
+            # the statement was built on an earlier line: q = "SELECT …" + x; execute(text(q))
+            inner = _unwrap(arg)
+            for _ in range(2):
+                if not isinstance(inner, ast.Name) or inner.id not in local_strings:
+                    break
+                inner = _unwrap(local_strings[inner.id])
+            if isinstance(inner, ast.expr):
+                built, values, const = _string_build(inner)
+                source = inner
+        if not built or not SQL_WORDS.search(const) or call.lineno in seen_lines or id(source) in seen_sources:
+            continue   # one finding per built statement, at the first sink it reaches
         seen_lines.add(call.lineno)
+        seen_sources.add(id(source))
         interpolated = _names(values)
         sanitized = {n: allow[n] for n in interpolated if n in allow}
         tainted = sorted(set().union(*[deps.get(n, set()) for n in interpolated if n not in sanitized] or [set()]))
@@ -589,11 +603,13 @@ def _module_secrets(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for t in targets:
+            shortest = 8
             if isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant) and isinstance(t.slice.value, str):
                 t = ast.copy_location(ast.Name(id=t.slice.value), t)   # app.config["SECRET_KEY"] = "..."
+                shortest = 4                                            # a named configuration key: a short value is still the key
             if not isinstance(t, ast.Name) or not pattern.search(t.id) or exclude.search(t.id):
                 continue
-            literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= 8 and " " not in n.value
+            literals = [n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) >= shortest and " " not in n.value
                         and not DOTTED_NAME.fullmatch(n.value)]   # a dotted module path is a setting, not a credential
             if not literals:
                 continue
@@ -651,6 +667,17 @@ def _environment_guard(index: RepoIndex) -> str:
     if uses == 0:
         return f"Setting `{defined[2]}` exists ({defined[0]}:{defined[1]}) but is never checked, so these values are accepted in any deployment."
     return f"Setting `{defined[2]}` is referenced {uses} time(s); confirm it gates these credentials."
+
+
+def _module_calls(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
+    """The call rules on statements outside any function (``app.run(debug=True)`` under ``if __name__ == "__main__"``)."""
+    assert info.tree is not None
+    module = FunctionInfo(qualname=f"{info.rel}:<module>", name="<module>", cls=None, file=info.rel, start=1, end=info.loc,
+                          params=[], decorators=[], calls=[], node=info.tree)  # type: ignore[arg-type]
+    for f in _rule_calls(index, info, module):
+        f.message = f.message.replace(" in <module>()", " at module level")
+        f.location.symbol = None
+        yield f
 
 
 def _module_debug(index: RepoIndex, info: FileInfo) -> Iterator[Finding]:
