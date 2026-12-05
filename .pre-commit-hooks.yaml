@@ -1,0 +1,11 @@
+# Ripple as a pre-commit hook (https://pre-commit.com). Reviews the staged change; refuses the commit only on
+# change-related critical/high findings (the same gate as the PR check). Needs Ripple's requirements in the
+# environment (pip install -r code/requirements.txt). Settings: RIPPLE_SCAN_PATH, ORG_PACK, RIPPLE_BANDIT=1.
+- id: ripple
+  name: Ripple security review (staged change)
+  description: Change-aware security review of the staged diff; blocks new critical/high findings before the commit.
+  entry: scripts/pre-commit-ripple.sh
+  language: script
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
