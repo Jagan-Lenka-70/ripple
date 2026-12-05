@@ -128,7 +128,7 @@ function renderScan() {
   $("#exports").innerHTML = [["md", "PR comment (Markdown)"], ["sarif", "SARIF 2.1.0"], ["assessment", "Assessment worksheets"], ["json", "JSON"]]
     .map(([f, l]) => `<a href="/api/scans/${encodeURIComponent(scan.scan_id)}/report?format=${f}" target="_blank" rel="noopener"><button class="small">${esc(l)}</button></a>`).join("");
   const c = scan.coverage;
-  $("#coverage").innerHTML = `${c.files_analysed}/${c.files_total} files analysed · ${c.routes} routes (${c.routes_with_auth} with auth) · call edges ${c.edges_resolved} resolved / ${c.edges_unresolved} unresolved<br>
+  $("#coverage").innerHTML = reviewSummaryHtml(scan.review_summary) + `${c.files_analysed}/${c.files_total} files analysed · ${c.routes} routes (${c.routes_with_auth} with auth) · call edges ${c.edges_resolved} resolved / ${c.edges_unresolved} unresolved<br>
     packs: ${esc(c.packs_matched.join(", "))}<br>scanners: ${Object.entries(c.scanners).map(([k, v]) => `${esc(k)} = ${esc(v)}`).join("; ")}<br>
     ${c.scanner_errors.length ? `<span class="bad">${c.scanner_errors.length} scanner error(s): ${esc(c.scanner_errors.join("; "))}</span><br>` : ""}model review: ${esc(c.model_review)}`;
 }
@@ -282,3 +282,14 @@ async function loadAudit() {
 }
 
 init().catch((e) => { $("#run-status").textContent = `Could not load: ${e.message}`; });
+
+// One summary per result: what was checked, what could not be checked, and who needs to act.
+function reviewSummaryHtml(s) {
+  if (!s) return "";
+  const list = (xs) => `<ul class="list small">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:10px">
+    <div><b>Checked</b>${list(s.checked)}</div>
+    <div><b>Could not check</b>${list(s.not_checked)}</div>
+    <div><b>Who needs to act</b>${s.actions.map((a) => `<div class="small" style="margin-top:4px"><b>${esc(a.who)}:</b> ${esc(a.what)}${a.items.length ? list(a.items) : ""}</div>`).join("")}</div>
+  </div><p class="small muted">${esc(s.caveat)}</p>`;
+}

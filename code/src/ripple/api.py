@@ -87,6 +87,12 @@ def demo_catalog() -> dict[str, Any]:
     return {"repos": repos, "patches": patches}
 
 
+def _dump(scan) -> dict[str, Any]:
+    from .review import review_summary
+
+    return {**scan.model_dump(mode="json"), "review_summary": review_summary(scan)}
+
+
 @app.post("/api/scans")
 def create_scan(req: ScanRequest) -> dict[str, Any]:
     from .engine import diff_scan, full_scan
@@ -105,7 +111,7 @@ def create_scan(req: ScanRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     save_scan(_home(), r)
-    return r.model_dump(mode="json")
+    return _dump(r)
 
 
 @app.get("/api/scans")
@@ -120,7 +126,7 @@ def get_scan(scan_id: str) -> dict[str, Any]:
     from .store import load_scan
 
     try:
-        return load_scan(_home(), scan_id).model_dump(mode="json")
+        return _dump(load_scan(_home(), scan_id))
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, str(exc)) from exc
 
