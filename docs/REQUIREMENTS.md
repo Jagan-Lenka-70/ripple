@@ -81,7 +81,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 | Q14 restricted internet or hosted models | met | Constraints above |
 | Q15 open source, licences documented | met | Constraints above |
 | Q16 what to submit | partly | Everything except the demo video (submission requirement 18) |
-| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language is partial: dependency manifests for pip, Maven, Gradle and npm are read, code analysis is Python only, and other languages come in through imported SARIF |
+| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language is partial: Python has data flow and reachability; JavaScript, TypeScript and Java have statement rules without data flow (`code/samples/polyglot`); dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF |
 | Q19 reference code | met | `code/samples/atlas` is the organisers' sample, unmodified |
 
 ## Optional enhancements
@@ -90,8 +90,8 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 |---|---|
 | CI/CD integration, pull-request comments, build gates, policy as code | run on GitHub Actions (pull request 5); other platforms as examples |
 | Audit reporting, automated patch generation, security test generation, fix validation, multi-scanner correlation | built |
-| IDE feedback | not built. The SARIF report opens in any SARIF viewer |
-| Dashboards, trend analysis | not built |
+| IDE feedback | partly: `--format editor` and a VS Code task put findings in the Problems list (`docs/IDE.md`). The format is tested against the task's pattern; we did not run it inside VS Code. No extension |
+| Dashboards, trend analysis | built: the Trends screen, from the scans saved on the instance (`/api/trends`) |
 
 ## What to keep in mind when reading "met"
 

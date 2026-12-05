@@ -29,6 +29,7 @@ function show(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== `view-${view}`));
   if (view === "memory") loadMemory();
   if (view === "audit") loadAudit();
+  if (view === "trends") loadTrends();
 }
 
 // ------------------------------------------------------------ review
@@ -48,9 +49,12 @@ function syncInputs() {
   const atlas = catalog.samples.includes(repo) && repo.startsWith("atlas");
   $("#remove-repo").classList.toggle("hidden", !catalog.uploaded.includes(repo));
   $("#change-box").classList.toggle("hidden", $("#mode").value !== "diff");
-  $("#sample-patch-label").classList.toggle("hidden", !atlas);
+  const own = [...$("#patch").options].filter((o) => o.value.startsWith(`${repo}-`));          // a sample's own patches are named after it
+  $("#sample-patch-label").classList.toggle("hidden", !atlas && !own.length);
+  [...$("#patch").options].forEach((o) => { o.hidden = !!o.value && (atlas ? /^(polyglot|flask-ledger)-/.test(o.value) : !o.value.startsWith(`${repo}-`)); });
   $("#sarif-label").classList.toggle("hidden", !atlas);
-  if (!atlas) { $("#patch").value = ""; $("#sarif").value = ""; }
+  if ($("#patch").selectedOptions[0]?.hidden) $("#patch").value = "";
+  if (!atlas) $("#sarif").value = "";
 }
 
 async function init() {
@@ -386,6 +390,38 @@ $("#seed").addEventListener("click", async () => {
   catch (e) { alert(e.message); }
   finally { b.disabled = false; b.textContent = "Load the sample decisions for Atlas"; }
 });
+
+// ------------------------------------------------------------ trends
+const when = (iso) => String(iso || "").replace("T", " ").slice(0, 16);
+async function loadTrends() {
+  const sel = $("#trend-repo");
+  const t = await api(`/api/trends${sel.value ? `?repo=${encodeURIComponent(sel.value)}` : ""}`);
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">all</option>` + t.repos.map((r) => `<option>${esc(r)}</option>`).join("");
+  sel.value = keep;
+  const x = t.totals;
+  const tile = (n, label) => `<div class="tile"><b>${esc(n)}</b><span>${esc(label)}</span></div>`;
+  $("#trend-tiles").innerHTML = tile(x.scans, "scans saved") + tile(x.changes, "changes checked") + tile(x.changes_blocked, "changes blocked") +
+    tile(x.critical_high_stopped, "critical or high findings stopped before merge") + tile(x.findings_resolved_by_changes, "findings resolved by changes") +
+    tile(x.median_scan_ms == null ? "n/a" : `${x.median_scan_ms} ms`, "median scan time");
+  const none = `<p class="muted">No scans of this kind yet.</p>`;
+  const sev = (s) => Object.entries(s).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
+  // One bar per full scan, oldest first. One measure, one colour; the table under it carries every number.
+  const fs = t.full_scans, top = Math.max(1, ...fs.map((s) => s.critical_high)), W = 26, H = 120;
+  $("#trend-open").innerHTML = fs.length ? `<svg class="chart" role="img" aria-label="Open critical and high findings per full scan" width="${fs.length * W + 34}" height="${H + 22}">
+      <line x1="30" y1="${H}" x2="${fs.length * W + 34}" y2="${H}" class="axis"/><text x="26" y="12" class="tick" text-anchor="end">${top}</text><text x="26" y="${H}" class="tick" text-anchor="end">0</text>
+      ${fs.map((s, i) => { const h = Math.round((s.critical_high / top) * (H - 10)); return `<g><title>${esc(`${when(s.started_at)} · ${s.repo} · ${sev(s.by_severity)} · gate ${s.gate}`)}</title>
+        <rect x="${32 + i * W}" y="0" width="${W - 2}" height="${H}" fill="transparent"/><rect x="${35 + i * W}" y="${H - h}" width="${W - 8}" height="${h}" rx="3" class="bar"/>
+        <text x="${32 + i * W + (W - 2) / 2}" y="${H - h - 4}" class="tick" text-anchor="middle">${s.critical_high}</text></g>`; }).join("")}
+    </svg>
+    <table><thead><tr><th>When (UTC)</th><th>Repository</th><th>Open findings</th><th>By severity</th><th>Gate</th></tr></thead><tbody>${fs.slice().reverse().map((s) =>
+      `<tr><td class="small mono">${esc(when(s.started_at))}</td><td>${esc(s.repo)}</td><td>${s.open}</td><td class="small">${esc(sev(s.by_severity))}</td><td>${esc(s.gate)}</td></tr>`).join("")}</tbody></table>` : none;
+  $("#trend-changes").innerHTML = t.changes.length ? `<table><thead><tr><th>When (UTC)</th><th>Repository</th><th>Change</th><th>Gate</th><th>Caused by the change</th><th>Critical or high</th><th>Resolved</th><th>Decisions suspended</th></tr></thead><tbody>${t.changes.slice().reverse().map((c) =>
+    `<tr><td class="small mono">${esc(when(c.started_at))}</td><td>${esc(c.repo)}</td><td>${esc(c.change || "")}</td><td><b class="gate-${esc(String(c.gate).toLowerCase())}">${esc(c.gate)}</b></td><td>${c.caused}</td><td>${c.caused_critical_high}</td><td>${c.resolved}</td><td>${c.decisions_suspended}</td></tr>`).join("")}</tbody></table>` : none;
+  const tm = Math.max(1, ...t.types.map((y) => y.count));
+  $("#trend-types").innerHTML = t.types.length ? t.types.map((y) => `<div class="hbar" title="${esc(`${y.vuln_type}: ${y.count}`)}"><span class="hbar-label">${esc(y.vuln_type)}</span><span class="hbar-track"><span class="hbar-fill" style="width:${(y.count / tm) * 100}%"></span></span><b>${y.count}</b></div>`).join("") : none;
+}
+$("#trend-repo").addEventListener("change", loadTrends);
 
 // ------------------------------------------------------------ audit
 async function loadAudit() {

@@ -14,20 +14,20 @@ from ripple.policy import evaluate, load_policy
 from ripple.reports import to_markdown
 from ripple.review import review_summary
 
-JAVA = """public class Orders {
-  public java.sql.ResultSet find(java.sql.Connection c, String id) throws Exception {
-    return c.createStatement().executeQuery("SELECT * FROM orders WHERE id = '" + id + "'");
-  }
+GO = """package orders
+
+func Find(db *sql.DB, id string) (*sql.Rows, error) {
+	return db.Query("SELECT * FROM orders WHERE id = '" + id + "'")
 }
 """
 
 
 def test_a_language_without_rules_is_not_a_pass(tmp_path: Path) -> None:
-    (tmp_path / "Orders.java").write_text(JAVA, encoding="utf-8")
+    (tmp_path / "orders.go").write_text(GO, encoding="utf-8")
     (tmp_path / "go.mod").write_text("module example.com/orders\n", encoding="utf-8")   # a manifest Ripple does not read
     r = full_scan(tmp_path, ScanOptions(use_bandit=False))
     assert r.gate.verdict == "WARN" and any("NOT analysed" in reason for reason in r.gate.reasons)
-    assert r.coverage.not_analysed == {"java": 1, "dependency-manifest": 1} and r.coverage.files_analysed == 0
+    assert r.coverage.not_analysed == {"go": 1, "dependency-manifest": 1} and r.coverage.files_analysed == 0
     summary = review_summary(r)
     assert any("no rules for" in line for line in summary["not_checked"])
     assert any(a["who"] == "AppSec reviewer" and "SARIF" in a["what"] for a in summary["actions"])

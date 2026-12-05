@@ -12,6 +12,7 @@
   <nav role="tablist">
     <button role="tab" data-view="review" class="active">Analyse</button>
     <button role="tab" data-view="memory">Decision memory <span id="queue-badge" class="badge hidden"></span></button>
+    <button role="tab" data-view="trends">Trends</button>
     <button role="tab" data-view="audit">Audit &amp; coverage</button>
   </nav>
 </header>
@@ -111,6 +112,18 @@
     </div>
     <div class="card"><h3>Review queue</h3><div id="queue"></div></div>
     <div class="card"><h3>All decisions and precedents</h3><div id="decisions"></div></div>
+  </section>
+
+  <!-- ================= Trends ================= -->
+  <section id="view-trends" class="view hidden">
+    <div class="card row-between">
+      <div><h2>Trends</h2><p class="muted">Built from the scans this instance has saved. Run more scans and the numbers move.</p></div>
+      <label>Repository <select id="trend-repo"><option value="">all</option></select></label>
+    </div>
+    <div id="trend-tiles" class="tiles"></div>
+    <div class="card"><h3>Open critical and high findings in each full scan</h3><div id="trend-open"></div></div>
+    <div class="card"><h3>Changes checked <span class="muted small">what each change caused and what the gate said</span></h3><div id="trend-changes"></div></div>
+    <div class="card"><h3>Most frequent finding types <span class="muted small">latest full scan of each repository</span></h3><div id="trend-types"></div></div>
   </section>
 
   <!-- ================= Audit ================= -->

@@ -55,7 +55,7 @@ def test_log4shell_in_a_pom_is_critical_and_cites_its_use(java_repo: Path) -> No
     text4shell = found["org.apache.commons:commons-text"]                       # test scope: kept, not actionable
     assert text4shell.actionability.verdict == "likely_non_actionable"
     assert any("1 dependency with the version managed elsewhere" in s for s in result.coverage.skipped_files)
-    assert result.coverage.not_analysed == {"java": 1}                           # the manifest is read, the Java source is not
+    assert result.coverage.not_analysed == {}                                    # the manifest and the Java source are both read
 
 
 @pytest.mark.parametrize("version", ["2.17.1", "2.15.0", "2.12.2", "1.2.17"])

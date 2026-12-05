@@ -129,7 +129,8 @@ Where it runs in a developer's day:
 |---|---|---|
 | After `git add`, before the commit exists | `code/hooks/install-pre-commit.sh` | [`docs/PRECOMMIT.md`](docs/PRECOMMIT.md) |
 | On a pull request | `.github/workflows/ripple-pr.yml`: one comment, SARIF, failed check on BLOCK. Run on pull request 5 of this repository | [`docs/PIPELINES.md`](docs/PIPELINES.md) |
-| In the browser | Upload a repository or pick a sample, analyse it or a diff; Decision memory and Audit screens | `http://localhost:8080` |
+| In the editor | `--format editor` and a VS Code task: findings in the Problems list and as underlines | [`docs/IDE.md`](docs/IDE.md) |
+| In the browser | Upload a repository or pick a sample, analyse it or a diff; Decision memory, Trends and Audit screens | `http://localhost:8080` |
 
 In the UI, upload a repository as a zip archive or choose a bundled sample, then analyse the whole repository or a
 change (paste a diff or choose a diff file). The result is laid out as the pipeline of the architecture: Index,
@@ -208,8 +209,14 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 ## Known limitations
 - Data flow and the call graph are implemented for Python. Routes are read for FastAPI, Starlette, Flask, Django
   and OpenAPI files that bind handlers by `operationId`; other frameworks are named in the `learn` report as not
-  read. Infrastructure checks cover Terraform, Dockerfile and compose. Files in other languages are counted as
-  not analysed in every report, and their findings come in through imported SARIF.
+  read. Infrastructure checks cover Terraform, Dockerfile and compose.
+- JavaScript, TypeScript and Java have statement rules only (SQL built from a variable, shell commands, `eval`,
+  native deserialisation, credentials in source, weak digests, TLS checks off). There is no call graph or data
+  flow for them, so such a finding does not say whether a request reaches the line, and each one states that.
+  We tested them on one small sample we wrote (`code/samples/polyglot`), not on public code. Files in any other
+  language are counted as not analysed in every report, and their findings come in through imported SARIF.
+- The Trends screen counts the scans saved on that instance. It has no history from other tools.
+- Editor feedback is a task you start, not an extension: nothing runs while you type ([`docs/IDE.md`](docs/IDE.md)).
 - There is no rule for cross-site scripting, XML external entities, CSRF, mass assignment, rate limits or
   business-logic errors. Missing authorisation is reported only where neighbouring handlers show a convention.
 - On public teaching applications about one finding in eight was false or debatable after our fixes, and recall
@@ -228,11 +235,11 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 
 ## Future enhancements
-- Data flow for Java and JavaScript or TypeScript. Today those languages come in through imported SARIF.
+- Data flow and route reading for Java and JavaScript or TypeScript. Today they have statement rules only.
 - Rules for cross-site scripting, XML external entities, CSRF, mass assignment and missing rate limits.
 - A full advisory feed in place of the 12-advisory snapshot.
 - `learn` for input sources, sanitisers and new route styles, not only sinks and guards.
-- An editor plug-in that runs the staged check on save, and trend reporting across scans.
+- An editor extension that runs the staged check on save.
 - A pilot on one team's repository in observe mode, to measure precision and recall with labels made by that team.
 - An evaluation of the local model's notes against labelled answers. So far there is one live run.
 

@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Ripple: check staged changes",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath:python} -m ripple scan . --staged --format editor",
+      "problemMatcher": {
+        "owner": "ripple",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+): (error|warning|info): (.*) \\[(RIPPLE-[A-Z0-9-]+|[\\w.:/-]+)\\]$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5,
+          "code": 6
+        }
+      },
+      "presentation": {
+        "reveal": "silent"
+      },
+      "group": "test"
+    },
+    {
+      "label": "Ripple: check the whole repository",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath:python} -m ripple scan . --format editor",
+      "problemMatcher": {
+        "owner": "ripple",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+): (error|warning|info): (.*) \\[(RIPPLE-[A-Z0-9-]+|[\\w.:/-]+)\\]$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5,
+          "code": 6
+        }
+      },
+      "presentation": {
+        "reveal": "silent"
+      },
+      "group": "test"
+    }
+  ]
+}

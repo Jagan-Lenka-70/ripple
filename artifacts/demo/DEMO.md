@@ -22,7 +22,7 @@ Open `http://localhost:8080`. No internet is needed after the image is built.
 The site works on your own code, not only on the sample:
 
 1. **Upload a repository (.zip)**, or choose a bundled sample.
-2. Choose **The whole repository**, or **A change (diff)** and paste the output of `git diff` or choose a diff file.
+2. Choose **Scenario A: the whole repository**, or **Scenario B: a change (diff)** and paste the output of `git diff` or choose a diff file.
 3. Press **Analyse**. The result follows the pipeline of the architecture, and each stage shows what it did:
 
 | Stage | What you see |
@@ -35,6 +35,9 @@ The site works on your own code, not only on the sample:
 | Manual check | Which of those findings need a person, decided by the CVSS score. The model can add a finding to this list, never remove one |
 | 5 Act | Open a finding to propose and verify a fix or record a decision; reports |
 
+The **Trends** tab counts the scans saved on the instance: changes checked, changes blocked, open critical and high findings per full scan.
+The `polyglot` sample (Node and Java) shows the statement rules for JavaScript, TypeScript and Java; it has its own patch under Scenario B.
+
 To check every mandatory scenario from a terminal: `python -m ripple walkthrough --all` (exit status 0 when every check passes).
 
 ## Run-sheet for the video (about 5 minutes)
@@ -43,8 +46,8 @@ To check every mandatory scenario from a terminal: `python -m ripple walkthrough
 |---|---|---|
 | 0:00 | Deck, slides 1 and 2 | Findings reach developers after deployment. Ripple checks the staged change, before the commit exists. |
 | 0:30 | Terminal: `git add`, then `git commit` on candidate B (`docs/PRECOMMIT.md`) | The commit is refused in under a second, and the message names the changed lines. |
-| 1:10 | UI: upload a repository zip, "The whole repository", Analyse | This is our own code, not a recording. The page follows the architecture: Index, Scope, Detect, Judge, Act. |
-| 1:50 | UI: Atlas sample, "A change (diff)", candidate B | Both patches pass their tests. One adds an unauthenticated SQL injection. Ripple read 11 of 48 files and says why it read each one. |
+| 1:10 | UI: upload a repository zip, "Scenario A: the whole repository", Analyse | This is our own code, not a recording. The page follows the architecture: Index, Scope, Detect, Judge, Act. |
+| 1:50 | UI: Atlas sample, "Scenario B: a change (diff)", candidate B | Both patches pass their tests. One adds an unauthenticated SQL injection. Ripple read 11 of 48 files and says why it read each one. |
 | 2:40 | Open a finding: evidence, CVSS, "Propose fix and verify" | The fix is proven: re-scan, the repository's tests, a new regression test. |
 | 3:20 | "Model and manual check", then the Decision memory screen | The model is asked only where the detectors could not settle a finding; the CVSS score decides who needs a person. An earlier decision comes back as context. An engineer must confirm it. A decision is suspended when the code it relied on changes. |
 | 4:10 | Terminal: `scripts/e2e.sh` | From a blocked submission to a running corrected service. |

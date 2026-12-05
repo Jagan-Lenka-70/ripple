@@ -313,4 +313,20 @@ def render(r: ScanResult, fmt: str) -> str:
         return to_json(r)
     if fmt == "assessment":
         return to_assessment(r)
-    raise ValueError(f"unknown format {fmt!r}; use md|sarif|json|assessment")
+    if fmt == "editor":
+        return to_editor(r)
+    raise ValueError(f"unknown format {fmt!r}; use md|sarif|json|assessment|editor")
+
+
+def to_editor(r: ScanResult) -> str:
+    """One line per finding, ``file:line:column: severity: message [rule]``: the form an editor's problem matcher
+    reads, so findings show in the Problems list and as underlines (code/ide/vscode/tasks.json)."""
+    level = {"critical": "error", "high": "error", "medium": "warning"}
+    lines = []
+    for f in r.findings:
+        if f.change_status.value == "resolved" or f.actionability.verdict == "likely_non_actionable":
+            continue
+        status = "" if r.mode == "full" else f" ({f.change_status.value.replace('_', ' ')})"
+        text = " ".join(f"{f.vuln_type}: {f.message}{status}".split())
+        lines.append(f"{f.location.file}:{f.location.start_line}:1: {level.get(f.severity.level, 'info')}: {text} [{f.rule_id}]")
+    return "\n".join(lines) + ("\n" if lines else "")

@@ -255,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--head", help="git head revision (with --base)")
     s.add_argument("--import-sarif", action="append", help="merge findings from another tool's SARIF 2.1.0 file")
     s.add_argument("--scope", choices=["changed", "adaptive", "full"], default="adaptive")
-    s.add_argument("--format", choices=["md", "json", "sarif", "assessment"], default="md")
+    s.add_argument("--format", choices=["md", "json", "sarif", "assessment", "editor"], default="md")
     s.add_argument("--output", "-o")
     s.add_argument("--policy", help="policy YAML (default .ripple/policy.yaml or built-in)")
     s.add_argument("--no-bandit", action="store_true", help="skip the Bandit adapter")
@@ -265,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("report", help="render a stored scan")
     r.add_argument("--scan", default="latest")
-    r.add_argument("--format", choices=["md", "json", "sarif", "assessment"], default="md")
+    r.add_argument("--format", choices=["md", "json", "sarif", "assessment", "editor"], default="md")
     r.add_argument("--output", "-o")
     r.set_defaults(func=cmd_report)
 

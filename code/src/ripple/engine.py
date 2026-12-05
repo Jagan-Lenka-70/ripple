@@ -35,6 +35,7 @@ from .policy import evaluate, load_policy
 from .scanners.api_rules import scan_authorization, scan_routes
 from .scanners.external import import_sarif, run_bandit
 from .scanners.iac_rules import scan_iac
+from .scanners.pattern_rules import scan_patterns
 from .scanners.python_rules import scan_python
 from .scanners.sca import scan_dependencies
 from .scoring import score
@@ -42,6 +43,7 @@ from .standards import clauses
 from .validate import validate
 
 RULE_GROUPS = ["python-ast (sqli, cmdi, eval, deserialization, path, outbound-destination, logging, secrets, crypto, tls, debug)",
+               "javascript, typescript, java statement patterns (sqli, cmdi, eval, deserialization, secrets, weak hash, tls; no data flow)",
                "routes (authentication vs siblings + requirements, probes)", "iac (terraform, dockerfile, compose)", "sca (lock-file inventory + offline advisories)"]
 
 
@@ -63,7 +65,7 @@ def ripple_home() -> Path:
 
 
 def _scan(index: RepoIndex, files: set[str] | None, opts: ScanOptions, errors: list[str], coverage: Coverage, include_sarif: bool) -> list[Finding]:
-    findings = scan_python(index, files) + scan_routes(index, files) + scan_authorization(index, files) + scan_iac(index, files)
+    findings = scan_python(index, files) + scan_routes(index, files) + scan_authorization(index, files) + scan_iac(index, files) + scan_patterns(index, files)
     manifests = {"pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts",
                  "package.json", "package-lock.json", "Dockerfile"}
     if files is None or any(f.split("/")[-1] in manifests for f in files):

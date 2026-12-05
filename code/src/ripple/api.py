@@ -245,6 +245,13 @@ def scans() -> list[dict]:
     return list_scans(_home())
 
 
+@app.get("/api/trends")
+def get_trends(repo: str | None = None) -> dict[str, Any]:
+    from .trends import trends
+
+    return trends(_home(), repo)
+
+
 @app.get("/api/scans/{scan_id}")
 def get_scan(scan_id: str) -> dict[str, Any]:
     from .store import load_scan

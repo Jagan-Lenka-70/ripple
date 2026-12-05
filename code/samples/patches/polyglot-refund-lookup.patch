@@ -1,0 +1,12 @@
+--- a/web/server.js
++++ b/web/server.js
+@@ -26,4 +26,9 @@
+   exec("pg_dump --table=" + req.body.table, (err, out) => res.send(out));
+ });
+ 
++app.get("/refunds", requireUser, async (req, res) => {
++  const rows = await db.query("SELECT id, amount FROM refunds WHERE order_id = " + req.query.order);
++  res.json(rows.rows);
++});
++
+ app.listen(8080);
