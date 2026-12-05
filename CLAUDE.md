@@ -32,7 +32,7 @@ highs, scanners that produce noise without context, and decisions that are forgo
    approves it by name. See `docs/LEARN.md`.
 
 The core is deterministic and offline. A local model is optional and off by default (`LLM_PROVIDER=none`): `model_review.py`
-drafts reviewer reasoning and `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
+is asked only about findings the detectors could not settle (a disagreement, or no answer), and the CVSS score then decides which go to a person (`model_review.route`); `learn --model` proposes sink labels. It cannot change a status, a score, a decision or the
 gate. Tests use recorded replies; one live run (Qwen 3.5 9B in LM Studio, 6 Dec) is in `docs/LEARN.md`. Requests switch
 the model's thinking off (`reasoning_effort: none`, `LLM_REASONING_EFFORT` overrides).
 
@@ -60,16 +60,16 @@ code/src/ripple/            the package (PYTHONPATH=code/src)
   reports.py                PR-comment markdown, SARIF 2.1.0, JSON, assessment worksheet (organisers' template)
   store.py                  scans saved under $RIPPLE_HOME/scans
   cli.py / __main__.py      `python -m ripple …`
-  api.py + web/             FastAPI app + vanilla JS UI (4 screens: Review, Decision memory, Audit, Requirement walkthrough)
+  api.py + web/             FastAPI app + vanilla JS UI (Analyse, Decision memory, Audit). Analyse takes a bundled sample or an uploaded zip, and a pasted diff; the result is laid out as the pipeline stages
   demo.py                   seeds Atlas decisions D1–D5 (used by UI button, eval, tests)
   evaluate.py               `ripple eval` → docs/EVALUATION.md
-  walkthrough.py            `ripple walkthrough` and the Requirement walkthrough tab: each mandatory scenario, run live, with its checks
+  walkthrough.py            `ripple walkthrough` (terminal only): each mandatory scenario, run live, with its checks
 code/samples/atlas/         organisers' sample repo — NEVER EDIT
 code/samples/org-packs/atlas.yaml   the ONLY place Atlas-specific names live (auth guards, sanitizers, destinations)
 code/samples/patches/       our extra patches (candidate C, D, counter-case, memory cases 1 and 3)
 code/samples/flask-ledger/  second sample (Flask): in-house guard, SQL wrapper and library sink that no built-in list names
 code/eval/ground_truth.yaml our labels (with reasons) for Atlas
-code/test/                  pytest suite: 175 tests, offline (~45 s locally)
+code/test/                  pytest suite: 184 tests, offline (~45 s locally)
 plan/                       design docs from the earlier planning session (00–05, MASTER_PROMPT)
 ```
 
@@ -115,7 +115,7 @@ cache key includes a digest of the rules and packs, so a rule change gives a fre
 - Keep the core deterministic. No network access in tests. Each new feature needs a named user, a scored criterion, a test
   and a demo line (team rule: no bloat).
 - If you change a rule, run the full suite and `ripple eval`, then update the numbers in §4 and in docs/EVALUATION.md.
-- All UI text from the API goes through `esc()` in `web/app.js`. The API only scans repos under `RIPPLE_REPOS` (default `code/samples`).
+- All UI text from the API goes through `esc()` in `web/app.js`. The API reads only repos under `RIPPLE_REPOS` (default `code/samples`) and zips a user uploads (`RIPPLE_HOME/uploads`). It never executes uploaded code unless `RIPPLE_RUN_UPLOADED_CODE=1`.
 
 ## 6. Known deviations from the plan / open items
 - Python 3.14 is the only interpreter, for both Ripple and Atlas (plan said 3.12). The fix verifier runs Atlas tests in this interpreter.

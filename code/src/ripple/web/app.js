@@ -12,6 +12,7 @@ const STATUS_TITLE = {
 const SEV = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 let scan = null;
 let filter = null;
+let triage = null;   // model answers and the manual-check routing for the scan on screen
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -28,30 +29,87 @@ function show(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== `view-${view}`));
   if (view === "memory") loadMemory();
   if (view === "audit") loadAudit();
-  if (view === "walk") loadWalk();
 }
 
 // ------------------------------------------------------------ review
+let catalog = { samples: [], uploaded: [] };
+
+async function loadRepos(select) {
+  catalog = await api("/api/repos");
+  const group = (label, names) => names.length ? `<optgroup label="${label}">${names.map((r) => `<option>${esc(r)}</option>`).join("")}</optgroup>` : "";
+  $("#repo").innerHTML = group("Your uploads", catalog.uploaded) + group("Bundled samples", catalog.samples);
+  $("#repo").value = select || catalog.uploaded[0] || (catalog.samples.includes("atlas") ? "atlas" : catalog.samples[0]) || "";
+  syncInputs();
+}
+
+// Sample changes and sample scanner exports belong to the Atlas sample; they are offered only for it.
+function syncInputs() {
+  const repo = $("#repo").value;
+  const atlas = catalog.samples.includes(repo) && repo.startsWith("atlas");
+  $("#remove-repo").classList.toggle("hidden", !catalog.uploaded.includes(repo));
+  $("#change-box").classList.toggle("hidden", $("#mode").value !== "diff");
+  $("#sample-patch-label").classList.toggle("hidden", !atlas);
+  $("#sarif-label").classList.toggle("hidden", !atlas);
+  if (!atlas) { $("#patch").value = ""; $("#sarif").value = ""; }
+}
+
 async function init() {
   const cat = await api("/api/demo");
-  $("#repo").innerHTML = cat.repos.map((r) => `<option ${r === "atlas" ? "selected" : ""}>${esc(r)}</option>`).join("");
   $("#patch").innerHTML += cat.patches.map((p) => `<option>${esc(p)}</option>`).join("");
   $("#sarif").innerHTML += (cat.sarif || []).map((p) => `<option>${esc(p)}</option>`).join("");
+  await loadRepos();
   refreshQueueBadge();
 }
 
+$("#repo").addEventListener("change", syncInputs);
+$("#mode").addEventListener("change", syncInputs);
+$("#patch").addEventListener("change", () => { if ($("#patch").value) $("#patch-text").value = ""; });
+$("#upload-btn").addEventListener("click", () => $("#upload-file").click());
+$("#upload-file").addEventListener("change", async () => {
+  const file = $("#upload-file").files[0];
+  if (!file) return;
+  $("#run-status").textContent = `Uploading ${file.name}…`;
+  try {
+    const r = await fetch(`/api/repos?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.detail || r.statusText);
+    await loadRepos(body.name);
+    $("#run-status").textContent = `Uploaded ${body.name}: ${body.files} files. Press Analyse.`;
+  } catch (e) { $("#run-status").textContent = `Upload failed: ${e.message}`; }
+  $("#upload-file").value = "";
+});
+$("#remove-repo").addEventListener("click", async () => {
+  const repo = $("#repo").value;
+  if (!confirm(`Remove the uploaded repository ${repo} from this server?`)) return;
+  try { await api(`/api/repos/${encodeURIComponent(repo)}`, { method: "DELETE" }); await loadRepos(); $("#run-status").textContent = `Removed ${repo}.`; }
+  catch (e) { $("#run-status").textContent = `Error: ${e.message}`; }
+});
+$("#diff-btn").addEventListener("click", () => $("#diff-file").click());
+$("#diff-file").addEventListener("change", async () => {
+  const file = $("#diff-file").files[0];
+  if (!file) return;
+  $("#patch-text").value = await file.text();
+  $("#patch").value = "";
+  $("#diff-file").value = "";
+});
+
 $("#run").addEventListener("click", async () => {
   const btn = $("#run");
+  const diff = $("#mode").value === "diff";
+  const text = diff ? $("#patch-text").value.trim() : "";
+  const sample = diff ? $("#patch").value : "";
+  if (diff && !text && !sample) { $("#run-status").textContent = "Paste a diff or choose a diff file first."; return; }
   btn.disabled = true;
-  $("#run-status").textContent = "Reviewing…";
-  const text = $("#patch-text").value.trim();
-  const body = { repo: $("#repo").value, scope: $("#scope").value, patch: text ? null : ($("#patch").value || null), patch_text: text || null, sarif: $("#sarif").value || null };
+  $("#run-status").textContent = "Analysing…";
+  const body = { repo: $("#repo").value, scope: $("#scope").value, patch: text ? null : (sample || null), patch_text: text || null, sarif: $("#sarif").value || null };
   try {
     const t0 = performance.now();
     scan = await api("/api/scans", { method: "POST", body: JSON.stringify(body) });
     filter = null;
+    triage = null;
     renderScan();
     $("#run-status").textContent = `Done in ${Math.round(performance.now() - t0)} ms (engine ${Math.round(scan.duration_ms)} ms) · scan ${scan.scan_id}`;
+    runTriage();
   } catch (e) {
     $("#run-status").textContent = `Error: ${e.message}`;
   } finally {
@@ -72,22 +130,22 @@ function renderScan() {
   const g = scan.gate;
   $("#gate").className = `card gate ${g.verdict}`;
   $("#gate").innerHTML = `<div class="verdict ${g.verdict}">${g.verdict}</div>
-    <div><div class="muted small">Promotion gate · mode <b>${esc(g.mode)}</b> · ${scan.mode === "diff" ? `change <b>${esc(scan.patch)}</b>` : "full repository"}</div>
+    <div><div class="muted small">Gate · mode <b>${esc(g.mode)}</b> · repository <b>${esc(scan.repo)}</b> · ${scan.mode === "diff" ? `change <b>${esc(scan.patch)}</b>` : "whole repository"}</div>
     <ul>${g.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}${g.blocking.map((b) => `<li class="bad">${esc(b)}</li>`).join("")}</ul></div>`;
 
   const a = scan.attack_surface;
   if (a) {
     const rows = [["Routes added", a.routes_added], ["Routes removed", a.routes_removed], ["Auth changes", a.auth_changes], ["API contract changes", a.contract_changes],
       ["Newly reachable sinks", a.newly_reachable_sinks], ["Exposure changes", a.exposure_changes], ["Dependency changes", a.dependency_changes]].filter((r) => r[1].length);
-    $("#surface").innerHTML = `<h3>Attack-surface change</h3><p><b>${esc(a.verdict)}</b></p>` +
+    $("#surface").innerHTML = `<h4>What the change did to the attack surface</h4><p><b>${esc(a.verdict)}</b></p>` +
       rows.map(([k, v]) => `<h4>${esc(k)}</h4><ul class="list">${v.map((x) => `<li class="mono">${esc(x)}</li>`).join("")}</ul>`).join("");
   } else {
-    $("#surface").innerHTML = `<h3>Attack surface</h3><p class="muted">Full-repository scan: no change to compare. Pick a change to see what it adds or exposes.</p>`;
+    $("#surface").innerHTML = "";
   }
   const inv = scan.invalidated_decisions || [];
-  $("#drift").innerHTML = `<h3>Decision memory re-checks</h3>` + (inv.length
+  $("#drift").innerHTML = (inv.length
     ? inv.map((d) => `<div class="drift-item ${esc(d.effect)}"><b>${esc(d.decision_id)}</b> on <code>${esc(d.anchor)}</code> — ${d.effect === "suspended" ? "<span class='bad'>suspended</span>" : "<span class='ok'>still valid</span>"}<div class="small">${esc(d.failing_assumption || d.detail)}</div></div>`).join("")
-    : `<p class="muted">No earlier decision depends on the code this change touches.</p>`);
+    : `<p class="muted small">No earlier decision depends on this code.</p>`);
 
   const counts = {};
   scan.findings.forEach((f) => { counts[f.change_status] = (counts[f.change_status] || 0) + 1; });
@@ -118,7 +176,7 @@ function renderScan() {
   $("#findings").innerHTML = html || `<p class="muted">No findings.</p>`;
   document.querySelectorAll("tr.finding").forEach((r) => r.addEventListener("click", () => openFinding(r.dataset.id)));
 
-  $("#compare-card").classList.toggle("hidden", !(scan.mode === "diff" && scan.patch && scan.patch !== "uploaded.patch"));
+  $("#compare-card").classList.toggle("hidden", scan.mode !== "diff");
   $("#compare").innerHTML = "";
   const st = scan.context_stats;
   $("#ctx-stats").textContent = st ? `${st.items} items · ${st.files_in_scope}/${st.files_total} files · ${st.loc_in_scope}/${st.loc_total} LOC · ${st.pruned} pruned` : "";
@@ -127,15 +185,70 @@ function renderScan() {
       `<tr><td><span class="status">${esc(c.kind)}</span>${c.used_by_findings.length ? ` <span class="tag" title="used as evidence">used</span>` : ""}</td>
        <td class="mono small">${esc(c.file)}:${c.start_line}${c.symbol ? `<div class="muted">${esc(c.symbol)}</div>` : ""}</td><td class="small">${esc(c.rationale)}</td></tr>`).join("")}</tbody></table>` +
       (scan.pruned.length ? `<details><summary class="muted small">${scan.pruned.length} candidate(s) pruned, with reasons</summary><ul class="list small">${scan.pruned.map((p) => `<li><code>${esc(p.file)}</code> ${esc(p.symbol || "")}: ${esc(p.reason)}</li>`).join("")}</ul></details>` : "")
-    : `<p class="muted">Full-repository scan: every file was analysed.</p>`;
+    : `<p class="muted">Whole-repository analysis: every file is in scope. For a change, Ripple reads the changed lines and only the context they need, and lists the reason for each item here.</p>`;
 
   $("#exports").innerHTML = [["md", "PR comment (Markdown)"], ["sarif", "SARIF 2.1.0"], ["assessment", "Assessment worksheets"], ["json", "JSON"]]
     .map(([f, l]) => `<a href="/api/scans/${encodeURIComponent(scan.scan_id)}/report?format=${f}" target="_blank" rel="noopener"><button class="small">${esc(l)}</button></a>`).join("");
   const c = scan.coverage;
-  $("#coverage").innerHTML = reviewSummaryHtml(scan.review_summary) + `${c.files_analysed}/${c.files_total} files analysed · ${c.routes} routes (${c.routes_with_auth} with auth) · call edges ${c.edges_resolved} resolved / ${c.edges_unresolved} unresolved<br>
-    packs: ${esc(c.packs_matched.join(", "))}<br>scanners: ${Object.entries(c.scanners).map(([k, v]) => `${esc(k)} = ${esc(v)}`).join("; ")}<br>
-    ${c.scanner_errors.length ? `<span class="bad">${c.scanner_errors.length} scanner error(s): ${esc(c.scanner_errors.join("; "))}</span><br>` : ""}model review: ${esc(c.model_review)}`;
+  $("#coverage").innerHTML = `<b>${c.files_analysed}</b> of ${c.files_total} files analysed · <b>${c.routes}</b> routes, ${c.routes_with_auth} with authentication · call graph: ${c.edges_resolved} calls resolved, ${c.edges_unresolved} not resolved<br>
+    <span class="muted">rule packs: ${esc(c.packs_matched.join(", ") || "generic")}</span>`;
+  const by = (test) => scan.findings.filter(test).length;
+  const both = by((f) => f.tools.length > 1), rippleOnly = by((f) => f.tools.length === 1 && f.tools[0] === "ripple"), otherOnly = by((f) => !f.tools.includes("ripple"));
+  $("#detect").innerHTML = `<table><thead><tr><th>Detector</th><th>What it did on this run</th></tr></thead><tbody>${Object.entries(c.scanners).map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td class="small">${esc(v)}</td></tr>`).join("")}</tbody></table>
+    <p class="small"><b>${scan.findings.length}</b> findings after duplicates were merged: <b>${both}</b> reported by more than one detector, <b>${rippleOnly}</b> by Ripple's rules only, <b>${otherOnly}</b> by another detector only.
+    ${c.scanner_errors.length ? `<span class="bad">${c.scanner_errors.length} detector error(s): ${esc(c.scanner_errors.join("; "))}</span>` : ""}</p>`;
+  $("#summary").innerHTML = reviewSummaryHtml(scan.review_summary);
+  renderPipe();
+  renderTriage();
 }
+
+// The pipeline of the architecture, with what each stage did on this run.
+function renderPipe() {
+  const c = scan.coverage, st = scan.context_stats, g = scan.gate;
+  const caused = scan.findings.filter((f) => ["newly_introduced", "exposed_by_change", "modified"].includes(f.change_status)).length;
+  const stage = (id, title, lines, cls = "") => `<a class="stage ${cls}" href="#${id}"><b>${title}</b>${lines.map((l) => `<div class="small">${l}</div>`).join("")}</a>`;
+  const model = !triage ? ["checking…"] : triage.enabled ? [`asked about ${triage.asked} finding(s)`, `${triage.settled} settled without it`] : ["not configured", `${triage.settled} settled without it`];
+  const manual = !triage ? ["…"] : [`${triage.manual_check} for a person`, `${triage.no_manual_check} need no manual check`];
+  $("#pipe").innerHTML = [
+    stage("s-index", "1 Index", [`${c.files_total} files · ${c.routes} routes`, `${c.edges_resolved} calls resolved`]),
+    stage("s-scope", "2 Scope", st ? [`${st.files_in_scope} of ${st.files_total} files read`, `${st.items} context items · ${st.pruned} pruned`] : [`all ${c.files_analysed} files`, "whole repository"]),
+    stage("s-detect", "3 Detect", [`${scan.findings.length} findings`, `${Object.keys(c.scanners).length} detector(s)`]),
+    stage("s-judge", "4 Judge", [scan.mode === "diff" ? `${caused} caused by the change` : "status, CVSS, confidence", `gate ${esc(g.verdict)}`], g.verdict === "BLOCK" ? "alert" : g.verdict === "PASS" ? "good" : ""),
+    stage("s-model", "Model", model, triage && triage.enabled && triage.asked ? "" : "off"),
+    stage("s-model", "Manual check", manual, triage && triage.manual_check ? "alert" : "off"),
+    stage("s-act", "5 Act", ["verified fix · decision", "reports"]),
+  ].join("");
+}
+
+// The model is asked only about findings the detectors could not settle. The CVSS score then decides who needs a person.
+function renderTriage() {
+  const out = $("#triage");
+  if (!triage) { out.innerHTML = `<p class="muted">Checking which findings the detectors could not settle…</p>`; return; }
+  const rule = `<p class="small muted">The model is asked only when the detectors disagree or neither can answer. After that the CVSS score decides: 7.0 or higher always goes to a person;
+    below that a person checks only if the model thinks the finding is real, or is unsure about a medium one. ${esc(triage.note)}</p>`;
+  if (!triage.triage.length) { out.innerHTML = `<p><b>All ${triage.settled} findings were settled by the detectors.</b> The model was not asked and nothing waits for a manual check.</p>` + rule; return; }
+  out.innerHTML = `<p><b>${triage.settled}</b> findings settled by the detectors · <b>${triage.triage.length}</b> not settled${triage.enabled ? ` · model <b>${esc(triage.model)}</b> asked about ${triage.asked}, ${triage.unanswered} without a usable answer` : " · no model configured"}
+    · <b>${triage.manual_check}</b> go to a person, <b>${triage.no_manual_check}</b> need no manual check.</p>
+    <table><thead><tr><th>Finding</th><th>Why the detectors could not settle it</th><th>CVSS</th><th>Model's answer</th><th>Route</th></tr></thead><tbody>${triage.triage.map((x) =>
+    `<tr class="finding" data-id="${esc(x.finding_id)}"><td><b>${esc(x.vuln_type)}</b><div class="mono small">${esc(x.where)}</div></td><td class="small">${esc(x.why)}</td>
+     <td>${x.cvss != null ? x.cvss.toFixed(1) : "–"}<div class="small muted">${esc(x.severity || "")}</div></td>
+     <td class="small">${x.assessment ? `<b>${esc(x.assessment.replace(/_/g, " "))}</b>. ${esc(x.reasoning || "")} <i>${esc(x.question_for_owner || "")}</i>` : `<span class="muted">${triage.enabled ? "no usable answer" : "not asked"}</span>`}</td>
+     <td><span class="route ${esc(x.route)}">${x.route === "manual_check" ? "manual check" : "no manual check"}</span><div class="small muted">${esc(x.route_reason)}</div></td></tr>`).join("")}</tbody></table>` + rule;
+  out.querySelectorAll("tr.finding").forEach((r) => r.addEventListener("click", () => openFinding(r.dataset.id)));
+}
+
+async function runTriage() {
+  if (!scan) return;
+  const id = scan.scan_id;
+  triage = null;
+  renderPipe(); renderTriage();
+  try {
+    const r = await api(`/api/scans/${encodeURIComponent(id)}/model-review`, { method: "POST" });
+    if (scan && scan.scan_id === id) { triage = r; renderPipe(); renderTriage(); }
+  } catch (e) { $("#triage").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+}
+$("#model-review").addEventListener("click", runTriage);
 
 function openFinding(id) {
   const f = scan.findings.find((x) => x.id === id);
@@ -268,10 +381,10 @@ async function loadMemory() {
 
 $("#seed").addEventListener("click", async () => {
   const b = $("#seed");
-  b.disabled = true; b.textContent = "Seeding… (verifies the G1 fix, ~10 s)";
+  b.disabled = true; b.textContent = "Loading… (about 10 s)";
   try { const r = await api("/api/demo/seed", { method: "POST" }); alert(r.log.join("\n") || "Already seeded."); loadMemory(); refreshQueueBadge(); }
   catch (e) { alert(e.message); }
-  finally { b.disabled = false; b.textContent = "Seed demo memory"; }
+  finally { b.disabled = false; b.textContent = "Load the sample decisions for Atlas"; }
 });
 
 // ------------------------------------------------------------ audit
@@ -298,8 +411,7 @@ function reviewSummaryHtml(s) {
     <div><b>Checked</b>${list(s.checked)}</div>
     <div><b>Could not check</b>${list(s.not_checked)}</div>
     <div><b>Who needs to act</b>${s.actions.map((a) => `<div class="small" style="margin-top:4px"><b>${esc(a.who)}:</b> ${esc(a.what)}${a.items.length ? list(a.items) : ""}</div>`).join("")}</div>
-  </div><p class="small muted">${esc(s.caveat)}</p>
-  <p><button class="small" id="model-review">Ask the local model about the open questions</button> <span id="model-review-out" class="small"></span></p>`;
+  </div><p class="small muted">${esc(s.caveat)}</p>`;
 }
 
 // CVSS 3.1 base vector under the severity badge, each metric explained on hover.
@@ -309,21 +421,6 @@ function cvssHtml(f) {
   return `<div class="small muted" style="margin-top:3px">CVSS 3.1 <b>${f.severity.cvss_score.toFixed(1)}</b><br>${b.map((m) =>
     `<span title="${esc(m.name)}: ${esc(m.meaning)}">${esc(m.metric)}:${esc(m.value)}</span>`).join(" ")}</div>`;
 }
-
-// Optional local model: drafts reasoning for the findings a reviewer has to judge. Advisory only.
-document.addEventListener("click", async (ev) => {
-  if (ev.target.id !== "model-review") return;
-  const out = document.getElementById("model-review-out");
-  const id = (location.hash.match(/S-[\w-]+/) || [])[0] || (window.currentScan && window.currentScan.scan_id);
-  out.textContent = "asking...";
-  try {
-    const scanId = id || (await api("/api/scans"))[0].scan_id;
-    const r = await api(`/api/scans/${encodeURIComponent(scanId)}/model-review`, { method: "POST" });
-    out.innerHTML = !r.enabled ? esc(r.note) : (r.reviews.length ? `<ul class="list">${r.reviews.map((x) =>
-      `<li><b>${esc(x.vuln_type)}</b> <code>${esc(x.where)}</code>: ${esc(x.assessment.replace(/_/g, " "))}. ${esc(x.reasoning)} <i>${esc(x.question_for_owner)}</i></li>`).join("")}</ul>` : "No finding needs a judgement call.")
-      + (r.enabled ? ` <span class="muted">${esc(r.note)}</span>` : "");
-  } catch (e) { out.textContent = String(e.message || e); }
-});
 
 // Context comparison: Ripple vs changed-files-only vs plain scanner + diff, on the change being reviewed.
 $("#compare-run").addEventListener("click", async () => {
@@ -346,72 +443,4 @@ $("#compare-run").addEventListener("click", async () => {
     out.innerHTML = `<table><thead><tr><th>Finding</th>${head}</tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">All three approaches agree on this change.</td></tr>`}</tbody></table>
       <p class="small muted">${c.labelled ? `Labelled evaluation change (expected gate ${esc(c.expected_gate)}); ✓/✗ against the labels in code/eval/ground_truth.yaml.` : "Not a labelled change: the table shows only where the approaches disagree."}</p>`;
   } catch (e) { out.textContent = `Could not compare: ${e.message}`; }
-});
-
-// ------------------------------------------------------------ requirement walkthrough
-// Each step is run by the server on the bundled sample; this screen only shows what came back.
-let walkSteps = null;
-const walkResults = {};
-
-async function loadWalk() {
-  if (walkSteps) return;
-  walkSteps = await api("/api/walkthrough");
-  $("#walk-steps").innerHTML = walkSteps.map((s, i) => `<div class="card walk" id="walk-${esc(s.id)}">
-    <div class="row-between"><div><h3>${i + 1}. ${esc(s.title)}</h3><div class="small muted">${esc(s.refs)}</div></div>
-      <div class="walk-side"><span class="walk-state muted">not run</span> <button class="small walk-run" data-step="${esc(s.id)}">Run</button></div></div>
-    <p>${esc(s.asks)}</p><div class="walk-out"></div></div>`).join("");
-}
-
-function walkTotal() {
-  const done = Object.values(walkResults);
-  if (!done.length) return;
-  const checks = done.flatMap((r) => r.checks);
-  $("#walk-total").textContent = `${checks.filter((c) => c.ok).length} of ${checks.length} checks passed in ${done.length} of ${walkSteps.length} steps`;
-}
-
-async function runWalk(id) {
-  const card = document.getElementById(`walk-${id}`);
-  const state = card.querySelector(".walk-state");
-  const btn = card.querySelector(".walk-run");
-  btn.disabled = true;
-  state.className = "walk-state muted";
-  state.textContent = "running…";
-  try {
-    const r = await api(`/api/walkthrough/${encodeURIComponent(id)}`, { method: "POST" });
-    walkResults[id] = r;
-    state.className = `walk-state ${r.ok ? "ok" : "bad"}`;
-    state.textContent = `${r.ok ? "passed" : "failed"} · ${r.checks.filter((c) => c.ok).length}/${r.checks.length} checks · ${r.seconds} s`;
-    const rows = r.checks.map((c) => `<li><span class="${c.ok ? "ok" : "bad"}">${c.ok ? "✓" : "✗"}</span> <b>${esc(c.label)}</b>
-      ${c.detail ? `<div class="small walk-detail">${esc(c.detail)}</div>` : ""}
-      ${c.code ? `<details class="walk-detail"><summary class="small">show the output</summary><pre>${esc(c.code)}</pre></details>` : ""}</li>`).join("");
-    const open = (r.scans || []).map((s) => `<button class="small walk-open" data-scan="${esc(s.scan_id)}">Open ${esc(s.label)} in Review</button>`).join(" ");
-    card.querySelector(".walk-out").innerHTML = `<ul class="walk-checks">${rows}</ul>${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ""}${open ? `<div class="btns">${open}</div>` : ""}`;
-  } catch (e) {
-    state.className = "walk-state bad";
-    state.textContent = `error: ${e.message}`;
-  } finally {
-    btn.disabled = false;
-    walkTotal();
-    refreshQueueBadge();
-  }
-}
-
-document.addEventListener("click", async (ev) => {
-  const t = ev.target;
-  if (t.classList && t.classList.contains("walk-run")) return runWalk(t.dataset.step);
-  if (t.classList && t.classList.contains("walk-open")) {
-    scan = await api(`/api/scans/${encodeURIComponent(t.dataset.scan)}`);
-    filter = null;
-    renderScan();
-    show("review");
-    window.scrollTo(0, 0);
-  }
-});
-
-$("#walk-all").addEventListener("click", async () => {
-  const btn = $("#walk-all");
-  btn.disabled = true;
-  await loadWalk();
-  for (const s of walkSteps) await runWalk(s.id);
-  btn.disabled = false;
 });

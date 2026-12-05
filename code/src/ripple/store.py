@@ -23,6 +23,17 @@ def save_scan(home: Path, r: ScanResult) -> Path:
     return p
 
 
+def save_patch(home: Path, scan_id: str, text: str) -> None:
+    """Keep the diff a user pasted or uploaded for this scan."""
+    if _ID.match(scan_id):
+        (scans_dir(home) / f"{scan_id}.patch").write_text(text, encoding="utf-8")
+
+
+def load_patch(home: Path, scan_id: str) -> str | None:
+    p = scans_dir(home) / f"{scan_id}.patch"
+    return p.read_text(encoding="utf-8") if _ID.match(scan_id) and p.is_file() else None
+
+
 def load_scan(home: Path, scan_id: str = "latest") -> ScanResult:
     d = scans_dir(home)
     if scan_id == "latest":

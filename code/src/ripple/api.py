@@ -1,16 +1,22 @@
 """HTTP API and static web UI. A thin caller of the same engine the CLI uses.
 
-Scans are limited to repositories under ``RIPPLE_REPOS`` (default: the bundled
-samples) so the server never reads arbitrary paths from a request.
+The server reads two kinds of repository and no other path: the bundled samples under ``RIPPLE_REPOS``, and
+repositories a user uploads as a zip archive, which are unpacked under ``RIPPLE_HOME/uploads``. Scanning is static.
+Code from an upload or from a pasted diff is executed (to run its tests when a fix is verified) only when
+``RIPPLE_RUN_UPLOADED_CODE=1``.
 """
 
 from __future__ import annotations
 
+import io
 import os
-from pathlib import Path
+import re
+import shutil
+import zipfile
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -22,6 +28,11 @@ PKG = Path(__file__).resolve().parent
 WEB = PKG / "web"
 SAMPLES = Path(os.environ.get("RIPPLE_REPOS", PKG.parents[1] / "samples")).resolve()
 MAX_PATCH = 1_000_000
+MAX_ZIP = 25_000_000            # upload size
+MAX_UNPACKED = 120_000_000      # size after unpacking
+MAX_FILES = 6000
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache"}
+NOT_REPOS = {"patches", "org-packs", "sarif"}
 
 app = FastAPI(title="Ripple", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
 
@@ -38,11 +49,29 @@ def _memory():  # type: ignore[no-untyped-def]
     return MemoryStore(_home() / "memory")
 
 
-def _repo(name: str) -> Path:
+def _uploads() -> Path:
+    d = (_home() / "uploads").resolve()
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _is_sample(name: str) -> bool:
     p = (SAMPLES / name).resolve()
-    if not p.is_relative_to(SAMPLES) or not p.is_dir() or name.startswith("."):
-        raise HTTPException(404, f"unknown repository {name!r}")
-    return p
+    return bool(name) and not name.startswith(".") and name not in NOT_REPOS and p.is_relative_to(SAMPLES) and p.is_dir()
+
+
+def _repo(name: str) -> Path:
+    if _is_sample(name):
+        return (SAMPLES / name).resolve()
+    p = (_uploads() / name).resolve()
+    if name and not name.startswith(".") and p.parent == _uploads() and p.is_dir():
+        return p
+    raise HTTPException(404, f"unknown repository {name!r}")
+
+
+def _may_run_code(repo: str, own_patch: bool) -> bool:
+    """Tests are executed for the bundled samples and bundled changes; for uploaded code only when the operator allows it."""
+    return (_is_sample(repo) and not own_patch) or os.environ.get("RIPPLE_RUN_UPLOADED_CODE") == "1"
 
 
 def _org_pack(repo: str) -> str | None:
@@ -89,10 +118,86 @@ class ScanRequest(BaseModel):
     sarif: str | None = Field(None, description="name of a bundled SARIF export from an existing scanner, e.g. enterprise-sast-candidate-b.sarif")
 
 
+# ------------------------------------------------------------------ repositories
+def _unpack(data: bytes, dest: Path) -> int:
+    """Unpack an uploaded archive into ``dest``. Refuses paths that leave it, links, and archives that are too large."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(422, "the upload is not a zip archive") from exc
+    members = []
+    for info in zf.infolist():
+        name = info.filename.replace("\\", "/")
+        parts = PurePosixPath(name).parts
+        if info.is_dir() or not parts:
+            continue
+        if name.startswith("/") or ".." in parts or ":" in parts[0]:
+            raise HTTPException(422, f"the archive has an unsafe path: {info.filename!r}")
+        if (info.external_attr >> 16) & 0o170000 == 0o120000 or SKIP_DIRS & set(parts):
+            continue                                              # links and dependency or tool folders are not unpacked
+        members.append((info, parts))
+    if not members:
+        raise HTTPException(422, "the archive has no files")
+    if len(members) > MAX_FILES or sum(i.file_size for i, _ in members) > MAX_UNPACKED:
+        raise HTTPException(413, f"the archive is too large (limit: {MAX_FILES} files, {MAX_UNPACKED // 1_000_000} MB unpacked)")
+    strip = 1 if len({parts[0] for _, parts in members}) == 1 and all(len(parts) > 1 for _, parts in members) else 0
+    written = 0
+    for info, parts in members:
+        target = (dest / Path(*parts[strip:])).resolve()
+        if not target.is_relative_to(dest):
+            raise HTTPException(422, f"the archive has an unsafe path: {info.filename!r}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(info) as src, target.open("wb") as out:
+            while chunk := src.read(1 << 16):
+                written += len(chunk)
+                if written > MAX_UNPACKED:
+                    raise HTTPException(413, "the archive is larger than it declares")
+                out.write(chunk)
+    return len(members)
+
+
+@app.get("/api/repos")
+def repos() -> dict[str, list[str]]:
+    samples = sorted(p.name for p in SAMPLES.iterdir() if _is_sample(p.name))
+    return {"samples": samples, "uploaded": sorted(p.name for p in _uploads().iterdir() if p.is_dir() and not p.name.startswith("."))}
+
+
+@app.post("/api/repos")
+async def upload_repo(request: Request, name: str = "repository") -> dict[str, Any]:
+    """Upload a repository as a zip archive (the request body). It is unpacked under RIPPLE_HOME/uploads and scanned statically."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_ZIP:
+            raise HTTPException(413, f"the upload is larger than {MAX_ZIP // 1_000_000} MB")
+    base = re.sub(r"[^a-z0-9._-]+", "-", Path(name).stem.lower()).strip("-.")[:40] or "repository"
+    final, n = base, 1
+    while _is_sample(final) or (_uploads() / final).exists():
+        n += 1
+        final = f"{base}-{n}"
+    tmp = _uploads() / f".incoming-{os.getpid()}-{final}"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    try:
+        files = _unpack(bytes(data), tmp.resolve())
+        tmp.rename(_uploads() / final)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"name": final, "files": files}
+
+
+@app.delete("/api/repos/{name}")
+def delete_repo(name: str) -> dict[str, str]:
+    if _is_sample(name):
+        raise HTTPException(403, "a bundled sample cannot be removed")
+    shutil.rmtree(_repo(name))
+    return {"removed": name}
+
+
 @app.get("/api/demo")
 def demo_catalog() -> dict[str, Any]:
     patches = sorted({p.name for d in (SAMPLES / "patches", SAMPLES / "atlas" / "exercises") if d.is_dir() for p in d.glob("*.patch")})
-    repos = sorted(p.name for p in SAMPLES.iterdir() if p.is_dir() and p.name not in {"patches", "org-packs", "sarif"} and not p.name.startswith("."))
+    repos = sorted(p.name for p in SAMPLES.iterdir() if _is_sample(p.name))
     sarif = sorted(p.name for p in (SAMPLES / "sarif").glob("*.sarif")) if (SAMPLES / "sarif").is_dir() else []
     return {"repos": repos, "patches": patches, "sarif": sarif}
 
@@ -109,7 +214,7 @@ def _dump(scan) -> dict[str, Any]:
 @app.post("/api/scans")
 def create_scan(req: ScanRequest) -> dict[str, Any]:
     from .engine import diff_scan, full_scan
-    from .store import save_scan
+    from .store import save_patch, save_scan
 
     repo = _repo(req.repo)
     opts = ScanOptions(org_pack=_org_pack(req.repo), memory_home=_home() / "memory", scope=req.scope, use_bandit=req.use_bandit,
@@ -125,6 +230,8 @@ def create_scan(req: ScanRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     save_scan(_home(), r)
+    if req.patch_text:
+        save_patch(_home(), r.scan_id, req.patch_text)
     return _dump(r)
 
 
@@ -168,10 +275,11 @@ def compare_scan(scan_id: str) -> dict[str, Any]:
         scan = load_scan(_home(), scan_id)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, str(exc)) from exc
-    if scan.mode != "diff" or not scan.patch or scan.patch == "uploaded.patch":
-        raise HTTPException(422, "comparison is available for reviews of a bundled change")
+    text, _own = _patch_of(scan)
+    if scan.mode != "diff" or not text:
+        raise HTTPException(422, "comparison is available for reviews of a change")
     try:
-        return compare(scan, _repo(scan.repo), _patch_file(scan.patch).read_text(encoding="utf-8"), _org_pack(scan.repo))
+        return compare(scan, _repo(scan.repo), text, _org_pack(scan.repo))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -187,6 +295,18 @@ def report(scan_id: str, format: str = "md") -> str:
         return render(load_scan(_home(), scan_id), format)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+def _patch_of(scan) -> tuple[str | None, bool]:  # type: ignore[no-untyped-def]
+    """The diff this scan reviewed, and whether a user supplied it (True) or it is a bundled change (False)."""
+    from .store import load_patch
+
+    own = load_patch(_home(), scan.scan_id)
+    if own is not None:
+        return own, True
+    if scan.patch and scan.patch.endswith(".patch") and scan.patch != "uploaded.patch":
+        return _patch_file(scan.patch).read_text(encoding="utf-8"), False
+    return None, False
 
 
 class FixRequest(BaseModel):
@@ -205,7 +325,7 @@ def fix(scan_id: str, finding_id: str, req: FixRequest) -> dict[str, Any]:
     scan = load_scan(_home(), scan_id)
     f = find_finding(scan, finding_id)
     repo = _repo(scan.repo)
-    base_patch = _patch_file(scan.patch).read_text(encoding="utf-8") if scan.patch and scan.patch.endswith(".patch") and scan.patch != "uploaded.patch" else None
+    base_patch, own_patch = _patch_of(scan)
     target = repo
     if base_patch:
         target = workdir() / "head"
@@ -217,7 +337,7 @@ def fix(scan_id: str, finding_id: str, req: FixRequest) -> dict[str, Any]:
     out: dict[str, Any] = {"template": True, "summary": proposal.summary, "patch": proposal.patch,
                            "regression_test": proposal.regression_test, "regression_path": proposal.regression_path}
     if req.verify:
-        v = verify_fix(f, repo, proposal, org_pack=_org_pack(scan.repo), base_patch=base_patch)
+        v = verify_fix(f, repo, proposal, org_pack=_org_pack(scan.repo), base_patch=base_patch, run_code=_may_run_code(scan.repo, own_patch))
         out["verification"] = v.model_dump(mode="json")
         if req.record and v.verdict == "VERIFIED":
             d = _memory().record(f, disposition="fixed", rationale=proposal.summary, author=req.actor, repo=scan.repo,
@@ -329,25 +449,6 @@ def seed_demo() -> dict[str, Any]:
     atlas = _repo("atlas")
     log = seed_atlas_memory(_home() / "memory", atlas, _org_pack("atlas"), atlas / "participant_reference" / "historical_findings.csv")
     return {"log": log}
-
-
-# ------------------------------------------------------------------ requirement walkthrough
-@app.get("/api/walkthrough")
-def walkthrough_steps() -> list[dict[str, str]]:
-    from .walkthrough import STEPS
-
-    return STEPS
-
-
-@app.post("/api/walkthrough/{step_id}")
-def walkthrough_run(step_id: str) -> dict[str, Any]:
-    """Run one mandatory scenario on the bundled sample now and return the checks it made."""
-    from . import walkthrough
-
-    try:
-        return walkthrough.run(step_id, walkthrough.Env.default(_home()))
-    except KeyError as exc:
-        raise HTTPException(404, f"unknown walkthrough step {step_id!r}") from exc
 
 
 def run() -> None:

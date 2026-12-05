@@ -35,15 +35,38 @@ def status() -> str:
 
 
 def needs_judgement(f: dict[str, Any]) -> str | None:
-    """Why a reviewer has to look at this finding, or None when no judgement call is needed."""
-    if f.get("actionability", {}).get("verdict") == "needs_context":
-        return "needs deployment or design context"
+    """Why the detectors could not settle this finding, or None when they did.
+
+    The model is asked in two situations only: the detectors disagree, or neither of them can answer.
+    """
+    verdict = f.get("actionability", {}).get("verdict")
+    tools = f.get("tools") or []
+    if "ripple" not in tools and verdict == "likely_non_actionable":
+        return f"disagreement: {', '.join(tools) or 'another scanner'} reports it and Ripple judged it not exploitable"
+    if verdict == "needs_context":
+        return "no answer: neither detector can settle it without deployment or design context"
     match = (f.get("memory_matches") or [None])[0]
     if match and not str(match.get("applicability", "")).startswith("likely_applicable"):
-        return f"earlier decision {match.get('decision_id')} is {match.get('applicability')}"
-    if f.get("tools") == ["bandit"] and f.get("actionability", {}).get("verdict") == "likely_non_actionable":
-        return "another scanner reports it and Ripple judged it not exploitable"
+        return f"no answer: earlier decision {match.get('decision_id')} is {match.get('applicability')}"
     return None
+
+
+def route(cvss: float | None, assessment: str | None) -> tuple[str, str]:
+    """Who has to look at a finding the detectors could not settle: a person, or nobody for now.
+
+    Decided by the CVSS score first and the model's answer second. The finding stays in the report either way.
+    """
+    score = cvss or 0.0
+    if score >= 7.0:
+        return "manual_check", f"CVSS {score:.1f} is high or critical: a person always checks"
+    if assessment is None:
+        return "manual_check", "no model answer: a person checks"
+    if assessment == "likely_real":
+        return "manual_check", "the model thinks it is real"
+    if assessment == "unsure" and score >= 4.0:
+        return "manual_check", f"the model is unsure and CVSS {score:.1f} is medium"
+    opinion = "is unsure" if assessment == "unsure" else "thinks it is not real"
+    return "no_manual_check", f"CVSS {score:.1f} is low and the model {opinion}: reported, no manual check needed"
 
 
 def _prompt(f: dict[str, Any], why: str) -> str:
@@ -101,17 +124,26 @@ def _ask(prompt: str) -> dict[str, Any] | None:
 
 def review(scan: dict[str, Any]) -> dict[str, Any]:
     """Draft reasoning for the findings that need a human judgement. Returns advisory data only."""
-    if not enabled():
-        return {"enabled": False, "reviews": [], "note": "No local model is configured. Set LLM_PROVIDER=local, LLM_BASE_URL and LLM_MODEL."}
-    todo = [(f, why) for f in scan.get("findings", []) if (why := needs_judgement(f))][:MAX_FINDINGS]
-    reviews, failed = [], 0
-    for f, why in todo:
-        answer = _ask(_prompt(f, why))
-        if answer is None:
-            failed += 1
-            continue
+    unsettled = [(f, why) for f in scan.get("findings", []) if (why := needs_judgement(f))]
+    todo = unsettled[:MAX_FINDINGS] if enabled() else []
+    reviews, triage, failed = [], [], 0
+    for n, (f, why) in enumerate(unsettled):
+        answer = _ask(_prompt(f, why)) if n < len(todo) else None
         loc = f.get("location", {})
-        reviews.append({"finding_id": f.get("id"), "vuln_type": f.get("vuln_type"), "where": f"{loc.get('file')}:{loc.get('start_line')}",
-                        "why": why, **answer})
-    return {"enabled": True, "model": os.environ.get("LLM_MODEL", "local-model"), "reviews": reviews, "asked": len(todo), "unanswered": failed,
-            "note": "Advisory only. The model cannot change a status, a score, a decision or the gate."}
+        row = {"finding_id": f.get("id"), "vuln_type": f.get("vuln_type"), "where": f"{loc.get('file')}:{loc.get('start_line')}", "why": why}
+        if answer is not None:
+            reviews.append({**row, **answer})
+        elif n < len(todo):
+            failed += 1
+        cvss = f.get("severity", {}).get("cvss_score")
+        where_to, reason = route(cvss, answer["assessment"] if answer else None)
+        triage.append({**row, "cvss": cvss, "severity": f.get("severity", {}).get("level"), **(answer or {"assessment": None}),
+                       "route": where_to, "route_reason": reason})
+    manual = sum(1 for t in triage if t["route"] == "manual_check")
+    out: dict[str, Any] = {"enabled": enabled(), "reviews": reviews, "triage": triage, "settled": len(scan.get("findings", [])) - len(unsettled),
+                           "manual_check": manual, "no_manual_check": len(triage) - manual}
+    if not enabled():
+        return out | {"note": "No local model is configured (set LLM_PROVIDER=local, LLM_BASE_URL and LLM_MODEL). "
+                              "Every finding the detectors could not settle goes to a person."}
+    return out | {"model": os.environ.get("LLM_MODEL", "local-model"), "asked": len(todo), "unanswered": failed,
+                  "note": "Advisory only. The model cannot change a status, a score, a decision or the gate."}

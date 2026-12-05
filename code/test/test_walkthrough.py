@@ -5,10 +5,8 @@ from __future__ import annotations
 import shutil
 
 import pytest
-from fastapi.testclient import TestClient
 
 from ripple import walkthrough
-from ripple.api import app
 from ripple.cli import main
 
 
@@ -47,19 +45,6 @@ def test_a_step_that_breaks_is_reported_as_failed(env, monkeypatch) -> None:
 def test_unknown_step_is_an_error(env) -> None:
     with pytest.raises(KeyError):
         walkthrough.run("no-such-step", env)
-
-
-def test_api_lists_the_steps_and_runs_one() -> None:
-    client = TestClient(app)
-    steps = client.get("/api/walkthrough").json()
-    assert [s["id"] for s in steps] == ["full", "diff", "fix", "memory", "pipeline", "staged", "offline", "eval"]
-    assert all(s["title"] and s["asks"] and s["refs"] for s in steps)
-    result = client.post("/api/walkthrough/diff").json()
-    assert result["ok"] is True
-    assert {s["label"] for s in result["scans"]} == {"candidate A", "candidate B"}
-    # the scans a step made can be opened in the review screen
-    assert client.get(f"/api/scans/{result['scans'][1]['scan_id']}").json()["gate"]["verdict"] == "BLOCK"
-    assert client.post("/api/walkthrough/no-such-step").status_code == 404
 
 
 def test_command_line_walkthrough(capsys) -> None:

@@ -5,7 +5,7 @@ proves its fixes, and keeps engineering decisions honest when the code changes. 
 top of the scanners a bank already has.
 
 Every line of the problem statement and the FAQ, with where it is met: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
-To see each mandatory scenario run, start the app and open the **Requirement walkthrough** tab.
+The website analyses your own code: upload a repository as a zip archive, then analyse all of it or paste a diff.
 
 ## Table of Contents
 - [Problem](#problem)
@@ -128,13 +128,22 @@ Where it runs in a developer's day:
 | When | How | Doc |
 |---|---|---|
 | After `git add`, before the commit exists | `code/hooks/install-pre-commit.sh` | [`docs/PRECOMMIT.md`](docs/PRECOMMIT.md) |
-| On a pull request | `.github/workflows/ripple-pr.yml`: one comment, SARIF, failed check on BLOCK | [`docs/PIPELINES.md`](docs/PIPELINES.md) |
-| In the browser | Review, Decision memory, Audit and Requirement walkthrough screens | `http://localhost:8080` |
+| On a pull request | `.github/workflows/ripple-pr.yml`: one comment, SARIF, failed check on BLOCK. Run on pull request 5 of this repository | [`docs/PIPELINES.md`](docs/PIPELINES.md) |
+| In the browser | Upload a repository or pick a sample, analyse it or a diff; Decision memory and Audit screens | `http://localhost:8080` |
 
-In the UI, choose the Atlas sample and `candidate-a.patch` (PASS) or `candidate-b.patch` (BLOCK). The
-**Requirement walkthrough** tab runs all mandatory scenarios with one button: full scan, diff scan, verified fix,
-decision memory, the flow from submission to deployment, and the staged check. Each step lists what it checked
-and links to the result in the Review screen. Demo run-sheet: [`artifacts/demo/DEMO.md`](artifacts/demo/DEMO.md).
+In the UI, upload a repository as a zip archive or choose a bundled sample, then analyse the whole repository or a
+change (paste a diff or choose a diff file). The result is laid out as the pipeline of the architecture: Index,
+Scope, Detect, Judge, then the model and the manual check, then Act. Each stage shows what it did on that run.
+
+The local model is asked only about findings the detectors could not settle: Ripple and another detector
+disagree, or neither can answer without deployment context. The CVSS score then decides who needs a person: 7.0
+or higher always; below that only if the model thinks the finding is real, or is unsure about a medium one.
+Without a model, every unsettled finding goes to a person. The model never changes a status, a score or the gate.
+
+Uploaded code is analysed statically. Its tests are not executed when a fix is checked, unless the operator sets
+`RIPPLE_RUN_UPLOADED_CODE=1`. For the Atlas sample, `candidate-a.patch` passes and `candidate-b.patch` is blocked.
+`python -m ripple walkthrough --all` runs every mandatory scenario from a terminal and lists each check.
+Demo run-sheet: [`artifacts/demo/DEMO.md`](artifacts/demo/DEMO.md).
 
 ## Results
 Measured on the organisers' Atlas sample with our own labels; the organisers' answer key is not available.
@@ -183,11 +192,14 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - **Data.** Only the organisers' synthetic sample and our own synthetic patches. No PII, no production data, no
   confidential code.
 - **Offline.** No network call at scan time or in tests. The advisory list is a bundled snapshot.
-- **Inputs.** The API only opens repositories and patches inside the samples folder; diff paths are checked so a
-  patch cannot write outside the working copy.
+- **Inputs.** The API opens only the bundled samples and repositories a user uploads to it as a zip archive.
+  An archive with a path that leaves its folder, or one that is too large, is refused; links are not unpacked.
+  Diff paths are checked so a patch cannot write outside the working copy.
 - **Actions.** Ripple never changes a repository. A fix is applied to a copy, verified, and offered; a person
   commits it. Waiving a critical or high finding needs a second approver.
-- **Running a repository's tests** to verify a fix executes that repository's code; do this only for code you trust.
+- **Running a repository's tests** to verify a fix executes that repository's code. The server does this for the
+  bundled samples only. For uploaded code and pasted diffs the fix is checked by re-scan alone, unless the
+  operator sets `RIPPLE_RUN_UPLOADED_CODE=1`.
 - The container runs as a non-root user. The API has no authentication of its own: run it behind the
   organisation's access controls.
 

@@ -149,7 +149,7 @@ Qwen 3.5 9B (MLX, 4-bit, context 8192) in LM Studio 0.4.29 on an Apple M3 laptop
 | Path | Result |
 |---|---|
 | `learn --model` on a copy of `flask-ledger` | 1 call asked (`warehouse.pull`), labelled `sqli` in 4 s and written as `proposed`. The findings did not change, because nobody had approved the label |
-| Review notes on the full Atlas scan (the "Ask the local model" button) | 6 of 6 questions answered in 48 s. All six answers were "unsure", each with one question for the owner. Gate, statuses and scores were the same afterwards |
+| Review notes on the full Atlas scan (the six findings the detectors could not settle) | 6 of 6 questions answered in 48 s. All six answers were "unsure", each with one question for the owner. Gate, statuses and scores were the same afterwards |
 | One question with thinking left on | 85 s, 1,409 reasoning tokens. With `reasoning_effort: none`: 3 s. `/no_think` in the prompt had no effect on this model |
 
 Two of the six review notes misstated a fact from the evidence they were given: Atlas says the health probes

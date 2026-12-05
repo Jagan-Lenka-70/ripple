@@ -342,8 +342,12 @@ def run_tests(tree: Path, extra: list[str] | None = None) -> tuple[int, int, flo
     return passed, failed, cov, "\n".join(out.strip().splitlines()[-6:])
 
 
-def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None = None, base_patch: str | None = None) -> Verification:
-    """Apply ``fix`` to a temp copy of ``repo`` (optionally after ``base_patch``) and prove it."""
+def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None = None, base_patch: str | None = None,
+               run_code: bool = True) -> Verification:
+    """Apply ``fix`` to a temp copy of ``repo`` (optionally after ``base_patch``) and prove it.
+
+    With ``run_code=False`` only the re-scan is done: no test of the repository is executed.
+    """
     notes: list[str] = []
     vulnerable = workdir() / "vulnerable"
     if base_patch:
@@ -366,7 +370,10 @@ def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None =
     has_tests = any(p.name.startswith("test_") for p in fixed.rglob("test_*.py"))
     passed = failed = None
     coverage = None
-    if has_tests:
+    if not run_code:
+        notes.append("tests not run: the server executes code from an upload only when RIPPLE_RUN_UPLOADED_CODE=1")
+        has_tests = False
+    elif has_tests:
         passed, failed, coverage, tail = run_tests(fixed)
         notes.append(f"existing tests on the fixed code: {passed} passed, {failed} failed" + (f", coverage {coverage}%" if coverage is not None else ""))
         if failed:

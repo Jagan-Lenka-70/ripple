@@ -38,17 +38,19 @@ Walk-through with real output: [`docs/LEARN.md`](../../docs/LEARN.md).
 
 ## The optional local model
 Off by default (`LLM_PROVIDER=none`). With a local OpenAI-compatible server (LM Studio or Ollama, for example
-with a Qwen model) it is used in two places, and only on request:
+with a Qwen model) it is used in two places:
 
-- **Reviewer notes** (`model_review.py`; the "Ask the local model" button, or `POST /api/scans/{id}/model-review`).
-  It is asked about findings that need a judgement call: another scanner (Bandit) reports a finding that Ripple
-  judged not exploitable, Ripple needs deployment or design context, or an earlier decision no longer applies
-  cleanly. It drafts the reasoning and the one question a person must answer, for at most six findings.
+- **Triage of unsettled findings** (`model_review.py`; `POST /api/scans/{id}/model-review`, called by the UI after
+  each analysis). The model is asked only when the detectors could not settle a finding: another detector
+  reports it and Ripple judged it not exploitable (a disagreement), or neither can answer without deployment or
+  design context, or an earlier decision no longer applies cleanly. At most six findings per run. The CVSS score
+  then decides who needs a person: 7.0 or higher always; below that only if the model thinks the finding is
+  real, or is unsure about a medium one. Without a model every unsettled finding goes to a person.
 - **Sink labels** (`ripple learn --model`). It proposes labels for library calls that no list names. They are
   written as `proposed` and need approval by name.
 
 It never scans the repository, its output is not stored, and it cannot change a status, a score, a decision or
-the gate. Without a model every result is the same. The automated tests use recorded replies. One live run, with
+the gate. The routing only says who has to look; the finding stays in the report either way. Without a model every result is the same. The automated tests use recorded replies. One live run, with
 Qwen 3.5 9B in LM Studio, is described in `docs/LEARN.md`.
 
 ## Context-retrieval approach

@@ -1,8 +1,8 @@
 # Problem statement and FAQ, line by line
 
 Each line of the UC10 problem statement and of the FAQ, what Ripple does about it, and where to see it.
-"Walkthrough" means the **Requirement walkthrough** tab of the UI (`http://localhost:8080`) or
-`python -m ripple walkthrough --all`: each step runs the engine on the bundled sample and lists the checks it made.
+"Walkthrough" means `python -m ripple walkthrough --all`: each step runs the engine on the bundled sample and lists
+the checks it made. The website (`http://localhost:8080`) runs the same engine on a sample or on an uploaded repository.
 
 Status: **met**, **partly** (what is missing is stated), or **not done**.
 
@@ -36,7 +36,7 @@ Status: **met**, **partly** (what is missing is stated), or **not done**.
 
 | # | Requirement | Status | Where |
 |---|---|---|---|
-| 13 | Working prototype with both modes | met | `docker run -p 8080:8080 ripple`, then the walkthrough |
+| 13 | Working prototype with both modes | met | `docker run -p 8080:8080 ripple`: upload a repository or pick a sample, analyse it or a diff |
 | 14 | Source code with structure, build, deployment and run instructions | met | `README.md`, section "How to run"; `Dockerfile` |
 | 15 | Architecture diagram: components, data flow, context retrieval, analysis flow, security controls, how the modes differ | met | `artifacts/arch/architecture.png`, `artifacts/arch/ARCHITECTURE.md` |
 | 16 | Technical documentation: problem, design decisions, context selection, finding correlation, remediation workflow, limitations, future enhancements | met | `README.md` (problem, limitations, future enhancements), `docs/DECISIONS.md` (design decisions; remediation workflow in 2.9), `artifacts/arch/ARCHITECTURE.md` (context retrieval, finding correlation, analysis flow) |
@@ -49,7 +49,7 @@ Status: **met**, **partly** (what is missing is stated), or **not done**.
 
 | Constraint | Status | How |
 |---|---|---|
-| Synthetic or sample data only | met | Only the bundled samples; the API refuses any path outside the samples folder |
+| Synthetic or sample data only | met | Bundled samples only, plus what a user uploads to their own instance. The API reads no other path, and it does not execute uploaded code |
 | Open-source components; dependencies and licences documented | met | `README.md`, section "Tech stack" |
 | No access to confidential repositories or production systems | met | No network call at scan time; tests run with the network off |
 | Local or fallback demonstration path | met | Everything runs offline in one container or from the command line. The local model is optional and off by default |
@@ -75,7 +75,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 | Q8 decision memory | met | Core requirement 10; original and later decisions are both kept |
 | Q9 no automatic suppression; an engineer confirms; expired, conflicting or out-of-scope evidence to review | met | Core requirement 10 |
 | Q10 AI-generated code treated the same | met | Core requirement 7 |
-| Q11 policy enforcement is core; wider CI/CD is optional; real-time feedback is core | met | Gate and staged check are built and tested. The GitHub Actions workflow is in the repository; GitLab, Jenkins and Azure DevOps are examples in `docs/PIPELINES.md` that we have not run |
+| Q11 policy enforcement is core; wider CI/CD is optional; real-time feedback is core | met | Gate and staged check are built and tested. The GitHub Actions workflow ran on pull request 5 of this repository (gate PASS, SARIF artifact); GitLab, Jenkins and Azure DevOps are examples in `docs/PIPELINES.md` that we have not run |
 | Q12 data provided | met | The Atlas sample and its historical findings, which are imported as precedents: shown, never applied. Results from another scanner come in as SARIF |
 | Q13 no real or confidential data | met | Constraints above |
 | Q14 restricted internet or hosted models | met | Constraints above |
@@ -88,7 +88,7 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 
 | Item | Status |
 |---|---|
-| CI/CD integration, pull-request comments, build gates, policy as code | in the repository for GitHub Actions; other platforms as examples |
+| CI/CD integration, pull-request comments, build gates, policy as code | run on GitHub Actions (pull request 5); other platforms as examples |
 | Audit reporting, automated patch generation, security test generation, fix validation, multi-scanner correlation | built |
 | IDE feedback | not built. The SARIF report opens in any SARIF viewer |
 | Dashboards, trend analysis | not built |

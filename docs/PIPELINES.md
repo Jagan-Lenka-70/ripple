@@ -19,7 +19,7 @@ python -m ripple scan <service-root> --base <target-branch> --head HEAD --org-pa
 | Point | How | Status |
 |---|---|---|
 | After staging, before the commit | `code/hooks/install-pre-commit.sh`, or `.pre-commit-hooks.yaml` with the pre-commit framework | Built and tested (`code/test/test_pipeline_precommit.py`); see `docs/PRECOMMIT.md` |
-| Pull request on GitHub | `.github/workflows/ripple-pr.yml`: one review comment, SARIF artifact, failed check on BLOCK | In the repository |
+| Pull request on GitHub | `.github/workflows/ripple-pr.yml`: one review comment, SARIF artifact, failed check on BLOCK | Run on pull request 5 of this repository: gate PASS on the corrected change in 28 s, SARIF artifact uploaded |
 | Locally, end to end | `scripts/e2e.sh`: blocked, feedback, verified fix, passed, corrected build answers its health route | Runs on a fresh clone |
 | GitLab CI, Jenkins, Azure DevOps | The step above in a job; examples below | Examples only; not run on those platforms |
 
