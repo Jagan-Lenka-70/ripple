@@ -1,0 +1,11 @@
+# Language pack: Python sinks, sanitisers and secret names (generic, no project names).
+name: python
+sql_sinks: [text, execute, executescript, executemany, raw, from_statement]
+command_sinks: [os.system, os.popen, subprocess.run, subprocess.call, subprocess.Popen, subprocess.check_output, subprocess.check_call]
+code_sinks: [eval, exec]
+deserialization_sinks: [pickle.loads, pickle.load, yaml.load, marshal.loads, shelve.open]
+http_client_calls: [requests.get, requests.post, requests.put, requests.request, httpx.get, httpx.post, httpx.request, urllib.request.urlopen, urlopen]
+weak_hashes: [md5, sha1]
+logger_methods: [debug, info, warning, error, exception, critical, log]
+secret_name_pattern: '(?i)(secret|passw|pwd|token|api[_-]?key|client[_-]?key|private[_-]?key|credential|_key$)'
+placeholder_markers: [example, changeme, placeholder, dummy, "<", "${", xxxx, your-, redacted]

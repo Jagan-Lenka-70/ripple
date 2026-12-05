@@ -1,0 +1,12 @@
+# Framework pack: FastAPI / Starlette. Framework knowledge is data, not code.
+# The indexer and validators read this file; a new framework is a new pack.
+name: fastapi
+route_verbs: [get, post, put, delete, patch, head, options]
+router_factories: [APIRouter, FastAPI]
+dependency_markers: [Depends, Security]
+# Parameters with these annotation names are framework plumbing, not user input.
+non_input_types: [Session, Request, Response, Settings, BackgroundTasks, WebSocket, AsyncSession]
+# Used ONLY when no org pack declares auth_guards (heuristic mode, lower confidence).
+auth_name_heuristics: [auth, principal, current_user, require_role, require_user, verify_token, get_user, login_required]
+probe_paths: [/health, /healthz, /ready, /readyz, /live, /livez, /metrics, /ping]
+login_paths: [/auth/token, /token, /login, /signin, /auth/login, /oauth/token]

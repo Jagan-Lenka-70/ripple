@@ -1,0 +1,166 @@
+"""Validators: decide reachability, authentication, input control and mitigation.
+
+Every validator writes evidence; nothing is decided silently. The results feed
+contextual CVSS, confidence, and the base-vs-head exploitability comparison
+that produces "exposed by the change".
+"""
+
+from __future__ import annotations
+
+import ast
+
+from .index import FunctionInfo, RepoIndex, Route
+from .models import EvidenceItem, Finding
+from .scanners.python_rules import _param_deps
+
+ROUTE_FAMILIES = {"missing_auth", "probe_exposure"}
+CODE_FAMILIES = {"sqli", "cmdi", "code_injection", "deserialization", "path_traversal", "ssrf"}
+
+
+def validate(findings: list[Finding], index: RepoIndex) -> None:
+    for f in findings:
+        if index.files.get(f.location.file) and index.files[f.location.file].is_test and f.actionability.verdict != "likely_non_actionable":
+            f.actionability.verdict = "likely_non_actionable"
+            f.actionability.reasons.append("Test or fixture code: not part of the deployed service.")
+            f.disposition = "non_actionable"
+        if f.rule_family in ROUTE_FAMILIES:
+            _route_finding(f, index)
+            continue
+        fn = _function_for(f, index)
+        if fn is None:
+            continue
+        chains = [[fn.qualname]] if index.routes_for_handler(fn.qualname) else index.paths_to_entry(fn.qualname)
+        if not chains:
+            f.exploitability.reachable = False
+            if f.rule_family in CODE_FAMILIES:
+                f.evidence.append(EvidenceItem(kind="dataflow", file=fn.file, line=fn.start, detail=f"No call path from an HTTP entry point to {fn.short}() was found (name-based call graph; dynamic dispatch would not be seen)"))
+            continue
+        _apply_chains(f, fn, chains, index)
+
+
+def _function_for(f: Finding, index: RepoIndex) -> FunctionInfo | None:
+    if f.location.file not in index.files or index.files[f.location.file].language != "python":
+        return None
+    return index.function_at(f.location.file, f.location.start_line)
+
+
+def _route_finding(f: Finding, index: RepoIndex) -> None:
+    key = (f.sink_api or "").removeprefix("route:")
+    route = next((r for r in index.routes if r.key == key), None)
+    if route is None:
+        return
+    f.exploitability.reachable = True
+    f.exploitability.entry_points = [route.key]
+    f.exploitability.authenticated = False
+    f.exploitability.user_controlled_input = bool(route.user_inputs)
+    f.exploitability.attack_path = [f"{route.key} (no auth guard)", f"{index.functions[route.handler].short}()"]
+
+
+def _apply_chains(f: Finding, fn: FunctionInfo, chains: list[list[str]], index: RepoIndex) -> None:
+    exp = f.exploitability
+    exp.reachable = True
+    routes: list[Route] = [r for c in chains for r in index.routes_for_handler(c[0])]
+    exp.entry_points = sorted({r.key for r in routes})
+    exp.authenticated = all(r.auth_level for r in routes) if routes else None
+    controlled_any = False
+    unguarded_chains = 0
+    best_path: list[str] = []
+    for chain in chains:
+        route_list = index.routes_for_handler(chain[0])
+        controlled, flow = _stitch(chain, f.tainted_params, index)
+        guard = _lookup_guard(chain, f, index) if f.rule_family == "path_traversal" else None
+        if guard is None:
+            unguarded_chains += 1
+        else:
+            f.evidence.append(guard)
+        controlled_any = controlled_any or controlled
+        for route in route_list:
+            steps = [f"{route.key} ({'auth: ' + route.auth_level if route.auth_level else 'NO AUTH'})"]
+            steps += [f"{index.functions[q].short}()" for q in chain]
+            steps.append(f"{f.sink_api or 'sink'} [sink]")
+            if not best_path or (not route.auth_level and "NO AUTH" not in best_path[0]):
+                best_path = steps
+            f.evidence.append(EvidenceItem(
+                kind="dataflow", file=route.file, line=route.line,
+                detail=f"Reachable from {route.key} ({route.auth_level or 'no authentication'}): " + " → ".join(steps[1:]) + (f"; caller input flows: {flow}" if flow else ""),
+            ))
+    exp.attack_path = best_path
+    exp.user_controlled_input = controlled_any if f.tainted_params else None
+    if f.rule_family == "path_traversal" and unguarded_chains == 0:
+        exp.mitigated = True
+        f.actionability.verdict = "likely_non_actionable"
+        f.actionability.reasons.append(
+            "Mitigated by a control on every path: each caller first requires a stored record for the same name and stops when none exists; "
+            "records are only created by the containment-checked write path."
+        )
+        callers = sorted({index.functions[c[-2]].short for c in chains if len(c) > 1})
+        f.actionability.assumptions.append(f"only_called_via({fn.short}, {', '.join(callers)})")
+        f.disposition = "non_actionable"
+    if f.actionability.verdict == "likely_non_actionable" and f.disposition == "false_positive":
+        exp.mitigated = True
+
+
+def _stitch(chain: list[str], tainted: list[str], index: RepoIndex) -> tuple[bool, str]:
+    """Follow tainted parameters from the sink function up to the route handler."""
+    if not tainted:
+        return False, ""
+    current = set(tainted)
+    trail = [f"{index.functions[chain[-1]].short}({', '.join(sorted(current))})"]
+    for i in range(len(chain) - 1, 0, -1):
+        callee = index.functions[chain[i]]
+        caller = index.functions[chain[i - 1]]
+        callee_params = [p.name for p in callee.params if p.name not in {"self", "cls"}]
+        deps = _param_deps(caller)
+        mapped: set[str] = set()
+        for call in caller.calls:
+            if callee.qualname not in call.resolved:
+                continue
+            for pos, names in enumerate(call.positional):
+                if pos < len(callee_params) and callee_params[pos] in current:
+                    mapped.update(*(deps.get(n, {n}) for n in names))
+            for kw, names in call.keywords.items():
+                if kw in current:
+                    mapped.update(*(deps.get(n, {n}) for n in names))
+        current = mapped & ({p.name for p in caller.params} | set(deps))
+        if not current:
+            return False, " ← ".join(trail)
+        trail.append(f"{caller.short}({', '.join(sorted(current))})")
+    routes = index.routes_for_handler(chain[0])
+    inputs = {p.name for r in routes for p in r.user_inputs}
+    hit = current & inputs
+    if hit:
+        trail[-1] += " ← request " + ", ".join(sorted(hit))
+    return bool(hit), " ← ".join(trail)
+
+
+def _lookup_guard(chain: list[str], f: Finding, index: RepoIndex) -> EvidenceItem | None:
+    """Does a caller require a stored record for the same value before calling the sink?"""
+    if len(chain) < 2:
+        return None
+    sink = index.functions[chain[-1]]
+    caller = index.functions[chain[-2]]
+    call_lines = [c.line for c in caller.calls if sink.qualname in c.resolved]
+    if not call_lines:
+        return None
+    first_call = min(call_lines)
+    passed = {n for c in caller.calls if sink.qualname in c.resolved for n in c.arg_names}
+    looked_up: dict[str, int] = {}
+    for node in ast.walk(caller.node):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and node.lineno < first_call:
+            args = {n.id for n in ast.walk(node.value) if isinstance(n, ast.Name)}
+            if args & passed:
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        looked_up[t.id] = node.lineno
+    for node in ast.walk(caller.node):
+        if isinstance(node, ast.If) and node.lineno < first_call:
+            test = ast.unparse(node.test)
+            raises = any(isinstance(n, ast.Raise) for n in ast.walk(node))
+            for var, line in looked_up.items():
+                if raises and (test == f"{var} is None" or test == f"not {var}"):
+                    return EvidenceItem(
+                        kind="sanitizer", file=caller.file, line=line,
+                        detail=f"{caller.short}() looks up a stored record for the same name (line {line}) and raises when it is missing (line {node.lineno}) before calling {sink.short}()",
+                        code=index.line(caller.file, line),
+                    )
+    return None

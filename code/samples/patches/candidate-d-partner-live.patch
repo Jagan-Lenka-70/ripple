@@ -1,0 +1,21 @@
+--- a/src/atlas_order_services/partner_client.py
++++ b/src/atlas_order_services/partner_client.py
+@@ -2,6 +2,8 @@
+ 
+ from collections.abc import Mapping
+ from urllib.parse import urlparse
++
++import httpx
+ 
+ PARTNER_CLIENT_KEY = "atlas_partner_demo_key_48e7fd2a_not_for_external_use"
+ 
+@@ -11,7 +13,8 @@
+         parsed = urlparse(target_url)
+         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+             raise ValueError("Callback target must be an HTTP URL")
+-        return {"target": target_url, "event": event, "status": "queued"}
++        response = httpx.post(target_url, json={"event": event, "payload": dict(payload)}, timeout=5.0)
++        return {"target": target_url, "event": event, "status": "delivered" if response.is_success else "failed"}
+ 
+     def send_local_event(
+         self, target_url: str, event: str, payload: Mapping[str, object]

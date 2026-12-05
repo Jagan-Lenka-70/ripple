@@ -1,0 +1,23 @@
+# Ripple policy-as-code. Copy to <repo>/.ripple/policy.yaml (or pass --policy) to override.
+version: 1
+# observe: record "would have blocked", never fail | warn: report, exit 0 | block: fail the build
+mode: block
+# A scanner error or timeout: warn (stated in the PR comment) | block (fail closed). Never a silent pass.
+on_error: warn
+block_when:
+  - severity: [critical, high]
+    change_status: [newly_introduced, modified, exposed_by_change]
+    min_confidence: medium
+    unless: valid_approved_exception     # accepted_risk decision: active, not expired, approver != author
+warn_when:
+  - severity: [critical, high]
+    change_status: [pre_existing_relevant, pre_existing_unrelated, baseline]
+  - severity: [medium]
+    change_status: [newly_introduced, modified, exposed_by_change]
+# full-repository scans gate on actionable critical/high baseline findings only when this is true
+block_on_baseline: false
+exceptions:
+  require_approver_for: [critical, high]
+  max_validity_days: 90
+# fix-by dates per severity (problem owner: a high must be fixed in 2 days)
+sla_days: {critical: 1, high: 2, medium: 30, low: 90}

@@ -1,0 +1,14 @@
+{
+  "snapshot": "ripple-demo-advisory-snapshot",
+  "snapshot_date": "2026-12-05",
+  "note": "Small offline snapshot of real, long-published PyPI advisories for the offline path. In CI, refresh it from OSV (ripple never calls the network during a scan or in tests).",
+  "advisories": [
+    {"id": "CVE-2020-14343", "package": "pyyaml", "fixed": "5.4", "summary": "Arbitrary code execution via full_load / FullLoader", "symbols": ["yaml.full_load", "yaml.load"]},
+    {"id": "CVE-2024-24762", "package": "fastapi", "fixed": "0.109.1", "summary": "ReDoS in form-data Content-Type parsing (python-multipart)", "symbols": ["Form", "UploadFile"]},
+    {"id": "CVE-2024-47874", "package": "starlette", "fixed": "0.40.0", "summary": "Unbounded multipart form fields allow memory exhaustion", "symbols": ["Request.form"]},
+    {"id": "CVE-2024-53981", "package": "python-multipart", "fixed": "0.0.18", "summary": "Excessive logging on malformed boundaries (DoS)", "symbols": []},
+    {"id": "CVE-2024-35195", "package": "requests", "fixed": "2.32.0", "summary": "verify=False persists on a Session for later requests", "symbols": ["requests.Session"]},
+    {"id": "CVE-2024-34064", "package": "jinja2", "fixed": "3.1.4", "summary": "xmlattr filter accepts keys with non-attribute characters (XSS)", "symbols": ["xmlattr"]},
+    {"id": "CVE-2019-7164", "package": "sqlalchemy", "fixed": "1.2.18", "summary": "SQL injection via order_by parameter", "symbols": ["order_by"]}
+  ]
+}

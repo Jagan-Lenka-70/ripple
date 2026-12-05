@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ripple — change-aware security review</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">◎</span> Ripple <small>change-aware security review · decision memory</small></div>
+  <nav role="tablist">
+    <button role="tab" data-view="review" class="active">Review a change</button>
+    <button role="tab" data-view="memory">Decision memory <span id="queue-badge" class="badge hidden"></span></button>
+    <button role="tab" data-view="audit">Audit &amp; coverage</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ================= Review ================= -->
+  <section id="view-review" class="view">
+    <div class="toolbar card">
+      <label>Repository <select id="repo"></select></label>
+      <label>Change <select id="patch"><option value="">— full repository scan —</option></select></label>
+      <label>Context scope
+        <select id="scope"><option value="adaptive" selected>adaptive</option><option value="changed">changed files only</option><option value="full">full repository</option></select>
+      </label>
+      <button id="run" class="primary">Run review</button>
+      <details class="paste"><summary>…or paste a diff</summary><textarea id="patch-text" rows="6" placeholder="unified diff (git diff output)"></textarea></details>
+      <span id="run-status" class="muted" role="status"></span>
+    </div>
+
+    <div id="empty" class="card empty">
+      <h2>Review a change the way an AppSec engineer would</h2>
+      <p>Pick a change and run the review. Ripple reads the changed lines, follows only the code that matters (callers, auth, contracts, tests),
+        then tells you what this change <b>introduced</b>, <b>exposed</b> or <b>modified</b>, what was already there, and whether earlier decisions still hold.</p>
+      <p class="muted">Suggested demo: <code>candidate-a.patch</code> (pass) → <code>candidate-b.patch</code> (block) → seed memory → <code>candidate-c-document-preview.patch</code> (an earlier decision is broken).</p>
+    </div>
+
+    <div id="result" class="hidden">
+      <div id="gate" class="card gate"></div>
+      <div class="grid2">
+        <div class="card" id="surface"></div>
+        <div class="card" id="drift"></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h3>Findings</h3><div id="status-filter" class="chips"></div></div>
+        <div id="findings"></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h3>Context the reviewer needed <span class="muted" id="ctx-stats"></span></h3><div id="context"></div></div>
+        <div class="card"><h3>Reports</h3>
+          <p class="muted">The same result, in the formats your pipeline and your assessors use.</p>
+          <div class="btns" id="exports"></div>
+          <h3>Coverage</h3><div id="coverage" class="muted small"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Memory ================= -->
+  <section id="view-memory" class="view hidden">
+    <div class="card row-between">
+      <div><h2>Decision memory</h2><p class="muted">Every disposition is a record with an owner, an approver, an expiry and machine-checked assumptions.
+        A decision never suppresses a finding on its own: when the code it relied on changes, it is suspended and returns to this queue.</p></div>
+      <button id="seed" title="Load the Atlas demo decisions D1–D5 and the historical findings CSV">Seed demo memory</button>
+    </div>
+    <div class="card"><h3>Review queue</h3><div id="queue"></div></div>
+    <div class="card"><h3>All decisions and precedents</h3><div id="decisions"></div></div>
+  </section>
+
+  <!-- ================= Audit ================= -->
+  <section id="view-audit" class="view hidden">
+    <div class="card"><h2>Audit trail</h2><div id="chains"></div></div>
+    <div class="card"><h3>Recent scans</h3><div id="scans"></div></div>
+    <div class="card"><h3>Events</h3><div id="events"></div></div>
+  </section>
+</main>
+
+<div id="drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <div class="drawer-inner">
+    <button class="close" id="drawer-close" aria-label="Close">×</button>
+    <div id="drawer-body"></div>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

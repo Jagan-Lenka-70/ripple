@@ -1,0 +1,339 @@
+"""Remediation: deterministic fix templates and the fix verifier.
+
+A fix is VERIFIED only when, on a temporary copy of the repository:
+  1. a rescan no longer reports the finding and reports nothing new in the file,
+  2. the repository's own tests still pass (coverage reported when configured),
+  3. a generated regression test FAILS on the vulnerable code and PASSES on the fix.
+The regression test is an ordinary pytest file the team can commit. PARTIAL
+means some proof could not run (stated); FAILED means a check disproved it.
+Ripple never commits, merges or deploys a fix.
+"""
+
+from __future__ import annotations
+
+import ast
+import difflib
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from .diffmode import Diff, apply_diff, copy_tree, parse_diff, workdir
+from .engine import ScanOptions, full_scan
+from .index import RepoIndex
+from .models import Finding, Verification
+from .packs import load_packs
+
+TEST_TIMEOUT_S = 180
+
+
+@dataclass
+class Fix:
+    patch: str
+    summary: str
+    regression_test: str | None  # pytest source
+    regression_path: str | None
+
+
+class NoTemplate(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------- templates
+def propose_fix(finding: Finding, repo: Path, org_pack: str | None = None) -> Fix:
+    index = RepoIndex(repo, load_packs(repo, org_pack))
+    makers = {"sqli": _fix_sqli, "missing_auth": _fix_missing_auth, "sensitive_logging": _fix_logging, "path_traversal": _fix_path}
+    if finding.rule_family not in makers:
+        raise NoTemplate(f"no deterministic template for {finding.rule_family}; follow the guidance: {finding.remediation.summary}")
+    return makers[finding.rule_family](finding, index)
+
+
+def _udiff(rel: str, old: str, new: str) -> str:
+    return "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), f"a/{rel}", f"b/{rel}", n=3))
+
+
+def _fix_sqli(f: Finding, index: RepoIndex) -> Fix:
+    """Turn interpolated values into named bind parameters and pass them at execution."""
+    rel = f.location.file
+    text = index.files[rel].text
+    fn = index.function_at(rel, f.location.start_line)
+    assert fn is not None
+    src_lines = text.splitlines(keepends=True)
+    body = "".join(src_lines[fn.start - 1:fn.end])
+    new_body = body
+    params: dict[str, str] = {}
+
+    def to_bind(match: re.Match[str]) -> str:
+        literal = match.group(0)
+        inner = literal[2:-1]
+        def repl(m: re.Match[str]) -> str:
+            before, name, after = m.group(1), m.group(2), m.group(3)
+            if before == "'%" and after == "%'":
+                params[name] = f'f"%{{{name}}}%"'
+            elif before == "'" and after == "'":
+                params[name] = name
+            else:
+                params[name] = name
+            return f":{name}"
+        converted = re.sub(r"('%|')?\{(\w+)\}(%'|')?", repl, inner)
+        return f'"{converted}"'
+
+    new_body = re.sub(r'f"[^"\n]*\{\w+\}[^"\n]*"', to_bind, new_body)
+    if not params:
+        raise NoTemplate("could not locate interpolated values to bind")
+    # pass the parameters where the statement executes
+    new_body = re.sub(r"\.from_statement\((\w+)\)\.all\(\)", lambda m: f".from_statement({m.group(1)}).params({_kw(params)}).all()", new_body)
+    new_body = re.sub(r"session\.execute\((\w+)\)", lambda m: f"session.execute({m.group(1)}, {{{_dict(params)}}})", new_body)
+    new_body = re.sub(r"session\.execute\(text\((\"[^\"]*\")\)\)", lambda m: f"session.execute(text({m.group(1)}), {{{_dict(params)}}})", new_body)
+    new_text = "".join(src_lines[:fn.start - 1]) + new_body + "".join(src_lines[fn.end:])
+    patch = _udiff(rel, text, new_text)
+    # router parameter type: a path id typed `str` while siblings use int
+    patch += _tighten_route_types(f, index)
+    test = _regression_test_sqli(f, index)
+    return Fix(patch=patch, summary=f"Bind {', '.join(params)} as named parameters in {fn.short}() instead of interpolating them into SQL",
+               regression_test=test[1] if test else None, regression_path=test[0] if test else None)
+
+
+def _kw(params: dict[str, str]) -> str:
+    return ", ".join(f"{k}={v}" for k, v in params.items())
+
+
+def _dict(params: dict[str, str]) -> str:
+    return ", ".join(f'"{k}": {v}' for k, v in params.items())
+
+
+def _tighten_route_types(f: Finding, index: RepoIndex) -> str:
+    patches = []
+    for ep in f.exploitability.entry_points:
+        route = next((r for r in index.routes if r.key == ep), None)
+        if route is None:
+            continue
+        siblings = [r for r in index.routes if r.router_var == route.router_var and r.file == route.file and r is not route]
+        fn = index.functions[route.handler]
+        for p in route.user_inputs:
+            types = {sp.annotation for s in siblings for sp in s.user_inputs if sp.name == p.name}
+            if p.annotation == "str" and types == {"int"}:
+                text = index.files[route.file].text
+                lines = text.splitlines(keepends=True)
+                for i in range(fn.start - 1, fn.end):
+                    if f"{p.name}: str" in lines[i]:
+                        lines[i] = lines[i].replace(f"{p.name}: str", f"{p.name}: int", 1)
+                        patches.append(_udiff(route.file, text, "".join(lines)))
+                        break
+    return "".join(patches)
+
+
+def _fix_missing_auth(f: Finding, index: RepoIndex) -> Fix:
+    """Add the authentication parameter that the sibling routes use."""
+    key = (f.sink_api or "").removeprefix("route:")
+    route = next(r for r in index.routes if r.key == key)
+    fn = index.functions[route.handler]
+    siblings = [r for r in index.routes if r.router_var == route.router_var and r.file == route.file and r.auth_level and r is not route]
+    if not siblings:
+        raise NoTemplate("no authenticated sibling route to copy the guard from")
+    guard = next(p for p in siblings[0].params if p.dependency and index.packs.auth_guard_for(p.dependency))
+    text = index.files[route.file].text
+    lines = text.splitlines(keepends=True)
+    sig_line = next(i for i in range(fn.start - 1, fn.end) if f"def {fn.name}(" in lines[i])
+    session = next((p for p in fn.params if p.dependency and "session" in p.dependency.lower()), None)
+    anchor = f"{session.name}: {session.annotation}, " if session else f"def {fn.name}("
+    insert = f"{guard.name}: {guard.annotation}, "
+    if session and anchor in lines[sig_line]:
+        lines[sig_line] = lines[sig_line].replace(anchor, anchor + insert, 1)
+    else:
+        lines[sig_line] = lines[sig_line].replace(f"def {fn.name}(", f"def {fn.name}({insert}", 1)
+    patch = _udiff(route.file, text, "".join(lines))
+    test = _regression_test_auth(f, route, index)
+    return Fix(patch=patch, summary=f"Require `{guard.name}: {guard.annotation}` on {route.key}, as its sibling routes do",
+               regression_test=test[1] if test else None, regression_path=test[0] if test else None)
+
+
+def _fix_logging(f: Finding, index: RepoIndex) -> Fix:
+    rel = f.location.file
+    text = index.files[rel].text
+    line = text.splitlines()[f.location.start_line - 1]
+    m = re.search(r'("headers"\s*:\s*)(.+?)(,?)\s*$', line)
+    if not m:
+        raise NoTemplate("logging statement shape not recognised")
+    allow = '{k: v for k, v in request.headers.items() if k.lower() in {"user-agent", "x-correlation-id", "content-type"}}'
+    new_line = line[: m.start(2)] + allow + m.group(3)
+    new_text = text.replace(line, new_line, 1)
+    return Fix(patch=_udiff(rel, text, new_text), summary="Log an allow-list of operational headers only (no Authorization, Cookie or caller metadata)",
+               regression_test=None, regression_path=None)
+
+
+def _fix_path(f: Finding, index: RepoIndex) -> Fix:
+    rel = f.location.file
+    fn = index.function_at(rel, f.location.start_line)
+    assert fn is not None
+    text = index.files[rel].text
+    lines = text.splitlines(keepends=True)
+    param = f.tainted_params[0]
+    for i in range(fn.start - 1, fn.end):
+        m = re.match(r"(\s*)(\w+) = (self\.\w+|\w+) / " + re.escape(param) + r"\s*$", lines[i])
+        if m:
+            ind, var, root = m.groups()
+            lines[i] = (f"{ind}root = {root}.resolve()\n{ind}{var} = (root / {param}).resolve()\n"
+                        f"{ind}if not {var}.is_relative_to(root):\n{ind}    raise ValueError(\"Document name is outside the configured store\")\n")
+            return Fix(patch=_udiff(rel, text, "".join(lines)), summary=f"Resolve the path and reject names outside the root in {fn.short}()",
+                       regression_test=None, regression_path=None)
+    raise NoTemplate("path construction shape not recognised")
+
+
+# ---------------------------------------------------------------------- regression tests
+def _fixtures(index: RepoIndex) -> tuple[str | None, str | None]:
+    """Find the repository's test-client fixture and its lowest-privilege auth-header fixture."""
+    client, headers = None, None
+    for info in index.files.values():
+        if not info.rel.endswith("conftest.py") or info.tree is None:
+            continue
+        for node in info.tree.body:
+            if isinstance(node, ast.FunctionDef) and any("fixture" in ast.unparse(d) for d in node.decorator_list):
+                src = ast.get_source_segment(info.text, node) or ""
+                if "TestClient" in src and client is None:
+                    client = node.name
+                elif "Authorization" in src and headers is None:
+                    headers = node.name
+    return client, headers
+
+
+def _regression_test_sqli(f: Finding, index: RepoIndex) -> tuple[str, str] | None:
+    client, headers = _fixtures(index)
+    if not client or not f.exploitability.entry_points:
+        return None
+    method, path = f.exploitability.entry_points[0].split(" ", 1)
+    route = next(r for r in index.routes if r.key == f.exploitability.entry_points[0])
+    payload = "1 OR 1=1"
+    inputs = [p.name for p in route.user_inputs]
+    path_params = re.findall(r"\{(\w+)(?::\w+)?\}", path)
+    if path_params:
+        url = re.sub(r"\{\w+(?::\w+)?\}", payload.replace(" ", "%20").replace("=", "%3D"), path, count=1)
+        expectation = "assert response.status_code in (401, 403, 404, 422), response.text"
+        why = "a non-numeric identifier must be rejected, never executed as SQL"
+    elif inputs:
+        url = f"{path}?{inputs[0]}=zzz%25%27%20OR%201%3D1%20--"
+        expectation = "assert response.status_code == 200, response.text\n    assert response.json() == [], 'injected OR 1=1 returned rows'"
+        why = "a quote in the search text must be treated as data"
+    else:
+        return None
+    hdr = f", headers={headers}" if headers and route.auth_level else ""
+    sig = f"{client}: TestClient" + (f", {headers}: dict[str, str]" if hdr else "")
+    name = re.sub(r"\W+", "_", (f.location.symbol or "query").lower()).strip("_")
+    source = f'''"""Regression test generated by Ripple for {f.id} ({f.cwe} {f.vuln_type}).
+
+Fails on the vulnerable code, passes once values are bound. Commit it with the fix.
+"""
+
+from fastapi.testclient import TestClient
+
+
+def test_{name}_rejects_sql_injection({sig}) -> None:
+    # {why}
+    response = {client}.{method.lower()}("{url}"{hdr})
+    {expectation}
+'''
+    return f"tests/test_ripple_{name}_sqli.py", source
+
+
+def _regression_test_auth(f: Finding, route: object, index: RepoIndex) -> tuple[str, str] | None:
+    client, _ = _fixtures(index)
+    if not client:
+        return None
+    method, path = route.key.split(" ", 1)  # type: ignore[attr-defined]
+    url = re.sub(r"\{\w+(?::\w+)?\}", "1", path)
+    name = re.sub(r"\W+", "_", path.strip("/")).strip("_")
+    source = f'''"""Regression test generated by Ripple for {f.id} ({f.cwe}): {route.key} must require authentication."""  # type: ignore[attr-defined]
+
+from fastapi.testclient import TestClient
+
+
+def test_{name}_requires_authentication({client}: TestClient) -> None:
+    response = {client}.{method.lower()}("{url}")
+    assert response.status_code == 401, response.text
+'''
+    return f"tests/test_ripple_{name}_auth.py", source
+
+
+# ---------------------------------------------------------------------- verifier
+def run_tests(tree: Path, extra: list[str] | None = None) -> tuple[int, int, float | None, str]:
+    """Run the repository's pytest suite offline in a subprocess. Returns (passed, failed, coverage %, tail)."""
+    src = tree / "src"
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tree), "PYTHONDONTWRITEBYTECODE": "1",
+           "PYTHONPATH": str(src if src.is_dir() else tree), "NO_PROXY": "*", "http_proxy": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9"}
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *(extra or [])]
+    try:
+        proc = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, timeout=TEST_TIMEOUT_S, check=False)
+    except subprocess.TimeoutExpired:
+        return 0, 0, None, f"tests timed out after {TEST_TIMEOUT_S}s"
+    out = proc.stdout + proc.stderr
+    passed = int(m.group(1)) if (m := re.search(r"(\d+) passed", out)) else 0
+    failed = int(m.group(1)) if (m := re.search(r"(\d+) failed", out)) else 0
+    failed += int(m.group(1)) if (m := re.search(r"(\d+) error", out)) else 0
+    cov = float(m.group(1)) if (m := re.search(r"Total coverage: ([\d.]+)%", out)) else None
+    return passed, failed, cov, "\n".join(out.strip().splitlines()[-6:])
+
+
+def verify_fix(finding: Finding, repo: Path, fix: Fix, *, org_pack: str | None = None, base_patch: str | None = None) -> Verification:
+    """Apply ``fix`` to a temp copy of ``repo`` (optionally after ``base_patch``) and prove it."""
+    notes: list[str] = []
+    vulnerable = workdir() / "vulnerable"
+    if base_patch:
+        apply_diff(repo, parse_diff(base_patch), vulnerable)
+    else:
+        copy_tree(repo, vulnerable)
+    fixed = workdir() / "fixed"
+    try:
+        apply_diff(vulnerable, parse_diff(fix.patch), fixed)
+    except ValueError as exc:
+        return Verification(verdict="FAILED", finding_gone=False, new_findings=0, notes=[f"patch does not apply: {exc}"])
+    opts = ScanOptions(org_pack=org_pack, use_bandit=False)
+    before = full_scan(vulnerable, opts)
+    after = full_scan(fixed, opts)
+    gone = not any(f.loose_key == finding.loose_key or f.fingerprint == finding.fingerprint for f in after.findings
+                   if f.actionability.verdict == "actionable")
+    before_keys = {f.loose_key for f in before.findings}
+    new = [f for f in after.findings if f.loose_key not in before_keys and f.location.file in fix.patch]
+    notes.append("rescan: finding no longer reported" if gone else "rescan: finding STILL reported")
+    has_tests = any(p.name.startswith("test_") for p in fixed.rglob("test_*.py"))
+    passed = failed = None
+    coverage = None
+    if has_tests:
+        passed, failed, coverage, tail = run_tests(fixed)
+        notes.append(f"existing tests on the fixed code: {passed} passed, {failed} failed" + (f", coverage {coverage}%" if coverage is not None else ""))
+        if failed:
+            notes.append(tail)
+    else:
+        notes.append("no test suite found: behaviour preservation not proven")
+    fail_before = pass_after = None
+    if fix.regression_test and fix.regression_path and has_tests:
+        for tree in (vulnerable, fixed):
+            (tree / fix.regression_path).write_text(fix.regression_test, encoding="utf-8")
+        p_b, f_b, _, _ = run_tests(vulnerable, [fix.regression_path, "-o", "addopts="])
+        p_a, f_a, _, _ = run_tests(fixed, [fix.regression_path, "-o", "addopts="])
+        fail_before, pass_after = f_b > 0, p_a > 0 and f_a == 0
+        notes.append(f"regression test {fix.regression_path}: {'fails' if fail_before else 'does NOT fail'} on the vulnerable code, "
+                     f"{'passes' if pass_after else 'does NOT pass'} on the fix")
+    elif not fix.regression_test:
+        notes.append("no regression-test template for this finding type: verified by rescan + existing tests only")
+    if not gone or new or (failed or 0) > 0 or fail_before is False or pass_after is False:
+        verdict = "FAILED"
+    elif has_tests and fail_before and pass_after:
+        verdict = "VERIFIED"
+    else:
+        verdict = "PARTIAL"
+    return Verification(verdict=verdict, finding_gone=gone, new_findings=len(new), tests_passed=passed, tests_failed=failed,  # type: ignore[arg-type]
+                        coverage_percent=coverage, regression_test_failed_before=fail_before, regression_test_passed_after=pass_after,
+                        regression_test=fix.regression_test, notes=notes)
+
+
+def combined_patch(*patches: str) -> str:
+    return "".join(p for p in patches if p)
+
+
+def changed_paths(patch: str) -> list[str]:
+    return parse_diff(patch).changed_files if patch.strip() else []
+
+
+__all__ = ["Diff", "Fix", "NoTemplate", "propose_fix", "verify_fix", "run_tests"]

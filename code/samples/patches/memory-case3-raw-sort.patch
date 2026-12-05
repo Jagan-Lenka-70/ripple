@@ -1,0 +1,37 @@
+--- a/src/atlas_order_services/product_queries.py
++++ b/src/atlas_order_services/product_queries.py
+@@ -23,3 +23,11 @@
+         f"ORDER BY {selected_column}"
+     )
+     return list(session.query(Product).from_statement(statement).params(pattern=f"%{phrase}%").all())
++
++
++def sorted_products(session: Session, order: str) -> list[Product]:
++    statement = text(
++        "SELECT id, sku, name, description, price_cents, active, created_at "
++        f"FROM products WHERE active = 1 ORDER BY {order}"
++    )
++    return list(session.query(Product).from_statement(statement).all())
+--- a/src/atlas_order_services/routers.py
++++ b/src/atlas_order_services/routers.py
+@@ -9,7 +9,7 @@
+ from .config import Settings, get_settings
+ from .database import get_session
+ from .partner_client import PartnerClient
+-from .product_queries import catalog_search, filtered_products
++from .product_queries import catalog_search, filtered_products, sorted_products
+ from .repositories import AuditRepository, CustomerRepository, OrderRepository, ProductRepository
+ from .schemas import (
+     AuditEventRead,
+@@ -103,6 +103,11 @@
+     return [ProductRead.model_validate(product) for product in filtered_products(session, q, sort)]
+ 
+ 
++@router.get("/products/sorted", response_model=list[ProductRead])
++def sorted_product_list(session: SessionDependency, _: PrincipalDependency, order: str = Query(default="sku")) -> list[ProductRead]:
++    return [ProductRead.model_validate(product) for product in sorted_products(session, order)]
++
++
+ @router.get("/orders", response_model=Page[OrderRead])
+ def list_orders(
+     session: SessionDependency,

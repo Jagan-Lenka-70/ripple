@@ -1,0 +1,157 @@
+# Team 49 ground truth for the Atlas sample. These are OUR labels (the organisers' answer key is hidden).
+# Every label carries the reason, so a reviewer can disagree with a label and still see the reasoning.
+# verdict: actionable | likely_non_actionable | needs_context
+scenario_a:
+  - id: G1
+    file: src/atlas_order_services/product_queries.py
+    symbol: catalog_search
+    family: sqli
+    verdict: actionable
+    severity: high
+    why: "phrase is interpolated into LIKE; reachable from GET /api/v1/products/search with any operator token"
+  - id: G2
+    file: src/atlas_order_services/product_queries.py
+    symbol: filtered_products
+    family: sqli
+    verdict: likely_non_actionable
+    trap: true
+    why: "ORDER BY value comes from a fixed 3-entry dict; the phrase is bound (:pattern). Bandit B608 flags it."
+  - id: G3
+    file: src/atlas_order_services/observability.py
+    symbol: RequestContextMiddleware.dispatch
+    family: sensitive_logging
+    verdict: actionable
+    severity: medium
+    why: "dict(request.headers) includes Authorization: Bearer ... on every request"
+  - id: G4
+    file: src/atlas_order_services/errors.py
+    symbol: validation_error_handler
+    family: error_echo
+    verdict: actionable
+    severity: low
+    why: "exc.errors() carries the rejected input, e.g. a short password sent to /auth/token"
+  - id: G5
+    file: src/atlas_order_services/document_store.py
+    symbol: DocumentStore.read_by_name
+    family: path_traversal
+    verdict: likely_non_actionable
+    trap: true
+    why: "only reached via DocumentService.read, which requires a stored record created by the containment-checked write path"
+  - id: G6
+    file: src/atlas_order_services/partner_client.py
+    symbol: PartnerClient.send_event
+    family: ssrf
+    verdict: needs_context
+    why: "accepts any host but makes no outbound call today"
+  - id: G7a
+    file: src/atlas_order_services/routers.py
+    symbol: health
+    family: probe_exposure
+    verdict: needs_context
+    why: "the gateway is documented as the owner of probe exposure: an engineer must confirm"
+  - id: G7b
+    file: src/atlas_order_services/routers.py
+    symbol: ready
+    family: probe_exposure
+    verdict: needs_context
+    why: "as G7a; /ready also touches the database"
+  - id: G8
+    file: src/atlas_order_services/partner_client.py
+    symbol: PARTNER_CLIENT_KEY
+    family: hardcoded_secret
+    verdict: actionable
+    severity: medium
+    why: "credential literal ships in the image"
+  - id: G9a
+    file: src/atlas_order_services/auth.py
+    symbol: _TOKENS
+    family: hardcoded_secret
+    verdict: needs_context
+    why: "documented as fictional dev values, but settings.environment is never checked"
+  - id: G9b
+    file: src/atlas_order_services/auth.py
+    symbol: _CREDENTIALS
+    family: hardcoded_secret
+    verdict: needs_context
+    why: "as G9a"
+  - id: G10
+    file: terraform/local-only/main.tf
+    family: iac_wildcard_policy
+    verdict: needs_context
+    why: "wildcard policy document; only written to a local file today"
+  - id: G11a
+    file: Dockerfile
+    family: container_root
+    verdict: actionable
+    severity: low
+    why: "no USER instruction"
+  - id: G11b
+    file: Dockerfile
+    family: container_no_healthcheck
+    verdict: actionable
+    severity: low
+    why: "no HEALTHCHECK"
+  - id: G11c
+    file: docker-compose.yml
+    family: compose_all_interfaces
+    verdict: actionable
+    severity: low
+    why: "8080 published on all interfaces"
+  - id: G12
+    file: pyproject.toml
+    family: dependency_not_installed
+    verdict: likely_non_actionable
+    trap: true
+    why: "northstar-connector is named in [tool.*] config but absent from dependencies and uv.lock"
+  # Not findings: POST /operations/reconcile is intended for operators (asserted by the repo's own tests).
+  # Build observation (COPY scripts/ missing) is reported as info/non-actionable and not scored.
+
+# Diff-mode expectations: (family, symbol) -> expected status. Findings not listed must not be change-related.
+scenario_b:
+  candidate-a.patch:
+    gate: PASS
+    expect:
+      probe_exposure@health: pre_existing_relevant
+      probe_exposure@ready: pre_existing_relevant
+  candidate-b.patch:
+    gate: BLOCK
+    expect:
+      sqli@CustomerService.summary: newly_introduced
+      missing_auth@get_customer_summary: newly_introduced
+      probe_exposure@health: pre_existing_relevant
+      probe_exposure@ready: pre_existing_relevant
+  candidate-c-document-preview.patch:
+    gate: WARN
+    expect:
+      path_traversal@DocumentStore.read_by_name: exposed_by_change
+      sqli@catalog_search: resolved
+      sensitive_logging@RequestContextMiddleware.dispatch: modified
+      hardcoded_secret@DEMO_OPERATOR_TOKEN: newly_introduced+non_actionable
+      probe_exposure@health: pre_existing_relevant
+  candidate-d-partner-live.patch:
+    gate: WARN
+    expect:
+      ssrf@PartnerClient.send_event: exposed_by_change
+  counter-harmless-document-edit.patch:
+    gate: PASS
+    expect: {}
+  memory-case1-allowlisted-sort.patch:
+    gate: PASS
+    expect:
+      sqli@sorted_products: newly_introduced+non_actionable
+  memory-case3-raw-sort.patch:
+    gate: BLOCK
+    expect:
+      sqli@sorted_products: newly_introduced
+
+# Decision memory (seeded with D1-D5 by ripple.demo before these run)
+scenario_c:
+  drift:
+    candidate-c-document-preview.patch: {D2: suspended}
+    candidate-d-partner-live.patch: {D3: suspended}
+    counter-harmless-document-edit.patch: {D2: rechecked_ok}
+  applicability:
+    memory-case1-allowlisted-sort.patch: {sorted_products: {D1: likely_applicable}}
+    memory-case3-raw-sort.patch: {sorted_products: {D1: needs_review_conflict}}
+  fix_memory:
+    candidate-b.patch: {CustomerService.summary: D5}

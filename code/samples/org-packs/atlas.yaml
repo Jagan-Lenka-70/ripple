@@ -1,0 +1,19 @@
+# Organisation pack for Atlas Order Services.
+# This is the ONLY place where Atlas-specific names live. An AppSec team adds an
+# in-house auth decorator, sanitiser or approved-destination helper here in a few
+# lines; every verdict that relies on an entry cites it as evidence.
+name: org-atlas
+auth_guards:
+  - dependency: current_principal        # atlas_order_services.auth.current_principal
+    level: authenticated
+  - dependency_factory: require_role     # atlas_order_services.auth.require_role("...")
+    level: role
+destination_policies:
+  - function: PartnerClient.send_local_event   # approved loopback-only destination check
+sanitizers:
+  - function: DocumentStore.write_by_name      # resolves + enforces containment under the root
+    cwe: CWE-22
+# Deployment facts we cannot see in code. Unknown => findings that depend on them are needs_context.
+deployment:
+  gateway_owns_probes: unknown
+  internet_facing: unknown

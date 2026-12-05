@@ -1,0 +1,16 @@
+# Runtime
+fastapi==0.165.1
+uvicorn==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+PyYAML==6.0.4
+packaging==26.4
+# Scanner adapter (Bandit runs offline; its JSON is merged and correlated)
+bandit==1.9.4
+# Tests (run inside the image, offline) and the fix verifier (runs the target repository's tests with coverage)
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0
+# Needed only to run the bundled Atlas sample's own tests inside the fix verifier
+SQLAlchemy==2.1.10
+email-validator==2.4.0

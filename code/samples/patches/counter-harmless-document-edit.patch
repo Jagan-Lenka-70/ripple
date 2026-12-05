@@ -1,0 +1,11 @@
+--- a/src/atlas_order_services/services.py
++++ b/src/atlas_order_services/services.py
+@@ -84,7 +84,7 @@
+         try:
+             return self.store.read_by_name(name)
+         except FileNotFoundError as exc:
+-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document content missing") from exc
++            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document content is missing") from exc
+ 
+     def write(self, session: Session, name: str, payload: DocumentWrite) -> DocumentRecord:
+         if self.customers.get(session, payload.customer_id) is None:

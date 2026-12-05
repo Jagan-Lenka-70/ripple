@@ -1,0 +1,61 @@
+--- a/src/atlas_order_services/routers.py
++++ b/src/atlas_order_services/routers.py
+@@ -8,6 +8,7 @@
+ from .auth import Principal, current_principal, issue_token, require_role
+ from .config import Settings, get_settings
+ from .database import get_session
++from .document_store import DocumentStore
+ from .partner_client import PartnerClient
+ from .product_queries import catalog_search, filtered_products
+ from .repositories import AuditRepository, CustomerRepository, OrderRepository, ProductRepository
+@@ -133,6 +134,12 @@
+     return OrderRead.model_validate(order)
+ 
+ 
++@router.get("/documents/{name:path}/preview", response_model=DocumentRead)
++def preview_document(_: PrincipalDependency, name: str) -> DocumentRead:
++    content = DocumentStore(get_settings().document_root).read_by_name(name)
++    return DocumentRead(name=name, content=content[:200])
++
++
+ @router.get("/documents/{name:path}", response_model=DocumentRead)
+ def get_document(session: SessionDependency, _: PrincipalDependency, name: str) -> DocumentRead:
+     service = DocumentService(get_settings().document_root)
+--- a/src/atlas_order_services/product_queries.py
++++ b/src/atlas_order_services/product_queries.py
+@@ -9,9 +9,9 @@
+ def catalog_search(session: Session, phrase: str) -> list[Product]:
+     statement = text(
+         "SELECT id, sku, name, description, price_cents, active, created_at "
+-        f"FROM products WHERE active = 1 AND name LIKE '%{phrase}%' ORDER BY name"
++        "FROM products WHERE active = 1 AND name LIKE :pattern ORDER BY name"
+     )
+-    return list(session.query(Product).from_statement(statement).all())
++    return list(session.query(Product).from_statement(statement).params(pattern=f"%{phrase}%").all())
+ 
+ 
+ def filtered_products(session: Session, phrase: str, sort_by: str) -> list[Product]:
+--- a/src/atlas_order_services/observability.py
++++ b/src/atlas_order_services/observability.py
+@@ -52,7 +52,7 @@
+                     "status": response.status_code,
+                     "duration_ms": elapsed_ms,
+                     "correlation_id": correlation_id,
+-                    "headers": dict(request.headers),
++                    "headers": {k: v for k, v in request.headers.items() if k.lower() != "authorization"},
+                 }
+             },
+         )
+--- /dev/null
++++ b/tests/test_preview.py
+@@ -0,0 +1,10 @@
++from fastapi.testclient import TestClient
++
++DEMO_OPERATOR_TOKEN = "atlas-demo-operator-token"
++
++
++def test_document_preview_returns_prefix(client: TestClient) -> None:
++    headers = {"Authorization": f"Bearer {DEMO_OPERATOR_TOKEN}"}
++    response = client.get("/api/v1/documents/welcome-note.txt/preview", headers=headers)
++    assert response.status_code == 200
++    assert response.json()["content"].startswith("Welcome")
