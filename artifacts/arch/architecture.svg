@@ -5,8 +5,8 @@
 <rect x="20" y="56" width="190" height="336" rx="10" fill="#F4F8FC" stroke="#B9CCDC" stroke-width="1.5"/>
 <text x="36.0" y="92.5" font-size="19" fill="#17324D" text-anchor="start" font-weight="700">Where it runs</text>
 <rect x="32" y="118" width="166" height="58" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
-<text x="44.0" y="142.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Pre-commit hook</text>
-<text x="44.0" y="163.0" font-size="14" fill="#52667A" text-anchor="start">the staged change</text>
+<text x="44.0" y="142.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">After git add</text>
+<text x="44.0" y="163.0" font-size="14" fill="#52667A" text-anchor="start">before the commit</text>
 <rect x="32" y="184" width="166" height="58" rx="8" fill="#FFFFFF" stroke="#B9CCDC" stroke-width="1.2"/>
 <text x="44.0" y="208.0" font-size="15.5" fill="#163A5F" text-anchor="start" font-weight="700">Pull-request check</text>
 <text x="44.0" y="229.0" font-size="14" fill="#52667A" text-anchor="start">comment and SARIF</text>
