@@ -68,7 +68,8 @@ reported and never block. A team can start in `observe`, move to `warn`, and swi
 rate is acceptable.
 
 ## Scale notes
-- A diff scan reads a bounded context (40 items, 3,000 lines), so its cost follows the size of the change, not the
-  repository. The full scan is cached as the baseline and reused.
+- A diff scan analyses a bounded context (40 items, 3,000 lines), and the full scan is cached as the baseline and
+  reused. Building the repository index still reads every source file: about 0.6 s for a public repository of 451
+  files, 1.5 s for a pull-request scan of Atlas. We have not measured a monorepo.
 - No server is required: scans and the decision ledger are files, so the step runs in any runner.
 - Existing scanners stay: Bandit runs alongside, and any tool that writes SARIF can be imported with `--import-sarif`.
