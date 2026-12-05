@@ -214,15 +214,17 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
 - Data flow and the call graph are implemented for Python. Routes are read for FastAPI, Starlette, Flask, Django
   and OpenAPI files that bind handlers by `operationId`; other frameworks are named in the `learn` report as not
   read. Infrastructure checks cover Terraform, Dockerfile and compose.
-- Other languages are read less deeply than Python. JavaScript and TypeScript (Express-style routes) and Java
-  (Spring mappings): statement rules, plus the routes, their guards, the request values a handler uses, and
-  callers one call deep by name; a route without the guard of its sibling routes is reported. Guards set in a
-  security configuration class or in middleware files are not read. Go and C#: statement rules only, and each
-  finding says that reachability was not analysed. We tested all of this on one small sample we wrote
-  (`code/samples/polyglot`), not on public code. Proposed fixes with verification exist for Python only. Files in
+- Other languages are read less deeply than Python. JavaScript and TypeScript (Express-style routes), Java
+  (Spring mappings), Go (net/http, gin, echo, chi) and C# (controller attributes, minimal API): statement rules
+  for SQL, commands, file paths, outbound requests, digests, TLS and secrets, plus the routes, their guards, the
+  request values a handler uses, and callers one call deep by name; a route without the guard of its sibling
+  routes is reported. Guards set in a security configuration class or in middleware files are not read, and
+  there is no data flow across calls. We tested this on one small sample we wrote (`code/samples/polyglot`) and
+  on a reviewer's test files, not on public code. Proposed fixes with verification exist for Python only. Files in
   any other language are counted as not analysed in every report, and their findings come in through imported SARIF.
 - The Trends screen counts the scans saved on that instance. It has no history from other tools.
-- The VS Code extension is loaded from source, reacts when the staged change is updated (not on each keystroke),
+- The VS Code extension was run loaded from source (a packaged `.vsix` is included and installs, but we did not
+  get a window running from the installed copy), reacts when the staged change is updated (not on each keystroke),
   and was run on one VS Code version on macOS ([`docs/IDE.md`](docs/IDE.md)).
 - There is no rule for cross-site scripting, XML external entities, CSRF, mass assignment, rate limits or
   business-logic errors. Missing authorisation is reported only where neighbouring handlers show a convention.
@@ -243,7 +245,7 @@ Dependencies (all open source, pinned in [`code/requirements.txt`](code/requirem
   Business impact and pilot plan: [`docs/BUSINESS_IMPACT.md`](docs/BUSINESS_IMPACT.md).
 
 ## Future enhancements
-- Full data flow for Java and JavaScript or TypeScript, and routes for Go and C#. Verified fixes for those languages.
+- Full data flow for JavaScript, TypeScript, Java, Go and C#. Verified fixes for those languages.
 - Rules for cross-site scripting, XML external entities, CSRF, mass assignment and missing rate limits.
 - A full advisory feed in place of the 12-advisory snapshot.
 - `learn` for input sources, sanitisers and new route styles, not only sinks and guards.

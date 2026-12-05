@@ -3,7 +3,7 @@
 This is not the Python analysis. The rules match statements. For JavaScript/TypeScript (Express-style routes) and
 Java (Spring mappings) Ripple also reads the routes, their guards and the request values a handler uses, and it
 looks one call deep by name, so a finding there can say which route reaches it and whether that route is guarded.
-Go and C# have statement rules only. Every finding states which of these applied. The diff classification,
+Go (net/http, gin, echo, chi) and C# (controller attributes, minimal API) are read the same way. Every finding states which of these applied. The diff classification,
 scoring, gate, decision memory and reports are the same as for Python.
 """
 
@@ -17,7 +17,7 @@ from ..index import RepoIndex
 from ..models import EvidenceItem, Finding
 
 LANGUAGES = {"javascript": "JS", "typescript": "JS", "java": "JAVA", "go": "GO", "csharp": "CS"}
-WITH_ROUTES = {"JS", "JAVA"}
+WITH_ROUTES = {"JS", "JAVA", "GO", "CS"}
 SQL_WORD = r"(?i:select\s.+\sfrom|insert\s+into|update\s.+\sset|delete\s+from)"
 PLACEHOLDER = re.compile(r"(?i)changeme|example|placeholder|your[_-]|xxxx|<[^>]+>|\$\{|process\.env|System\.getenv|os\.Getenv|dummy|test")
 GUARD_NAME = re.compile(r"(?i)auth|require|verify|protect|ensure|guard|passport|jwt|session|login|permission|role")
@@ -64,6 +64,11 @@ RULES = {
              "A value is evaluated as code (eval or new Function)", "eval"),
         Rule("hardcoded_secret", "RIPPLE-JS-SECRET", _r(r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)\w*[\"']?\s*[:=]\s*[\"'`]([^\"'`\s]{8,})[\"'`]"),
              "A credential is written in the source", "literal"),
+        Rule("path_traversal", "RIPPLE-JS-PATH", _r(r"\b(?:readFile|readFileSync|createReadStream|sendFile|download|unlink|unlinkSync|writeFile|writeFileSync)\s*\([^;]*?(?:req\.(?:query|params|body)|\+\s*[A-Za-z_$]|\$\{)"),
+             "File path built from a variable", "fs"),
+        Rule("ssrf", "RIPPLE-JS-SSRF", _r(r"\b(?:axios(?:\.(?:get|post|put|request))?|fetch|got|needle|superagent\.get|https?\.get)\s*\(\s*(?:req\.(?:query|params|body)|`[^`]*\$\{\s*req\.)"),
+             "Outbound request to an address taken from the request", "http-client"),
+        Rule("weak_hash", "RIPPLE-JS-WEAK-HASH", _r(r"createHash\s*\(\s*[\"'](?i:md5|sha1)[\"']"), "MD5 or SHA-1 used as a digest", "crypto"),
         Rule("tls_verify_off", "RIPPLE-JS-TLS", _r(r"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED[\"']?\s*\]?\s*=\s*[\"']?0"),
              "TLS certificate verification is switched off", "tls"),
     ],
@@ -73,6 +78,11 @@ RULES = {
              "Operating-system command built by string concatenation", "Runtime.exec"),
         Rule("deserialization", "RIPPLE-JAVA-DESERIALIZATION", _r(r"new\s+ObjectInputStream\s*\("), "Java native deserialisation (ObjectInputStream) of a stream", "ObjectInputStream"),
         Rule("weak_hash", "RIPPLE-JAVA-WEAK-HASH", _r(r"MessageDigest\s*\.\s*getInstance\s*\(\s*\"(?i:md5|sha-?1)\""), "MD5 or SHA-1 used as a digest", "MessageDigest"),
+        Rule("path_traversal", "RIPPLE-JAVA-PATH", _r(r"(?:new\s+File(?:InputStream|Reader|OutputStream)?|Paths\.get|Path\.of)\s*\([^;)]*\+\s*[A-Za-z_]"),
+             "File path built by string concatenation", "java.io"),
+        Rule("ssrf", "RIPPLE-JAVA-SSRF", _r(r"new\s+URL\s*\(\s*[A-Za-z_]\w*\s*\)|\.(?:getForObject|getForEntity|postForObject)\s*\(\s*[A-Za-z_]\w*\s*,"),
+             "Outbound request to an address held in a variable", "http-client", needs=_r(r"openConnection|openStream|RestTemplate|HttpClient")),
+        Rule("tls_verify_off", "RIPPLE-JAVA-TLS", _r(r"NoopHostnameVerifier|ALLOW_ALL_HOSTNAME_VERIFIER|setHostnameVerifier\s*\([^;]*->\s*true"), "TLS host name verification is switched off", "tls"),
         Rule("hardcoded_secret", "RIPPLE-JAVA-SECRET", _secret(r"\bString\s+"), "A credential is written in the source", "literal"),
     ],
     "GO": [
@@ -82,6 +92,9 @@ RULES = {
              "Shell command built from a variable", "exec.Command"),
         Rule("weak_hash", "RIPPLE-GO-WEAK-HASH", _r(r"\b(?:md5|sha1)\.(?:New|Sum)\s*\("), "MD5 or SHA-1 used as a digest", "crypto"),
         Rule("tls_verify_off", "RIPPLE-GO-TLS", _r(r"InsecureSkipVerify\s*:\s*true"), "TLS certificate verification is switched off", "tls"),
+        Rule("path_traversal", "RIPPLE-GO-PATH", _r(r"\b(?:os\.Open|os\.ReadFile|os\.Create|os\.Remove|ioutil\.ReadFile|http\.ServeFile)\s*\([^;]*?\+\s*[A-Za-z_]"),
+             "File path built by string concatenation", "os"),
+        Rule("ssrf", "RIPPLE-GO-SSRF", _r(r"\bhttp\.(?:Get|Head|Post)\s*\(\s*[A-Za-z_]\w*\s*[,)]"), "Outbound request to an address held in a variable", "http-client"),
         Rule("hardcoded_secret", "RIPPLE-GO-SECRET", _secret(r"\b"), "A credential is written in the source", "literal"),
     ],
     "CS": [
@@ -92,6 +105,10 @@ RULES = {
         Rule("weak_hash", "RIPPLE-CS-WEAK-HASH", _r(r"\b(?:MD5|SHA1)\.Create\s*\(|new\s+(?:MD5|SHA1)CryptoServiceProvider"), "MD5 or SHA-1 used as a digest", "crypto"),
         Rule("tls_verify_off", "RIPPLE-CS-TLS", _r(r"DangerousAcceptAnyServerCertificateValidator|ServerCertificateValidationCallback\s*[+]?=\s*[^;]*=>\s*true"),
              "TLS certificate verification is switched off", "tls"),
+        Rule("path_traversal", "RIPPLE-CS-PATH", _r(r"\b(?:File\.(?:ReadAllText|ReadAllBytes|OpenRead|Delete|WriteAllText)|new\s+FileStream|PhysicalFile)\s*\([^;]*?(?:\+\s*[A-Za-z_]|\$\"[^\"]*\{)"),
+             "File path built from a variable", "System.IO"),
+        Rule("ssrf", "RIPPLE-CS-SSRF", _r(r"\.(?:GetAsync|GetStringAsync|GetStreamAsync|PostAsync)\s*\(\s*[A-Za-z_]\w*\s*[,)]"),
+             "Outbound request to an address held in a variable", "http-client", needs=_r(r"HttpClient")),
         Rule("hardcoded_secret", "RIPPLE-CS-SECRET", _secret(r"\bstring\s+"), "A credential is written in the source", "literal"),
     ],
 }
@@ -109,6 +126,8 @@ FIX = {
     "code_injection": {"JS": "Do not evaluate request data. Parse it (JSON.parse) or map it to a fixed set of operations."},
     "deserialization": {"JAVA": "Do not read untrusted streams with ObjectInputStream. Use a data-only format such as JSON, or an ObjectInputFilter allow-list.",
                         "CS": "Do not use BinaryFormatter. Use System.Text.Json or another data-only format."},
+    "path_traversal": {"*": "Resolve the path against a fixed base folder and refuse a result outside it. Where you can, take the file name from a fixed list."},
+    "ssrf": {"*": "Check the destination against an allow-list of hosts before the request, and do not follow redirects to other hosts."},
     "weak_hash": {"*": "Use SHA-256 or stronger. For passwords use a password hashing function (bcrypt, scrypt, Argon2)."},
     "tls_verify_off": {"*": "Keep certificate verification on, and trust the corporate CA bundle instead."},
     "hardcoded_secret": {"*": "Remove the value from the source, rotate it, and read it from the secret store or the environment."},
@@ -138,6 +157,17 @@ JS_INPUT_NAME = re.compile(r"(?:const|let|var)\s+(?:\{([^}]*)\}|([A-Za-z_$][\w$]
 JAVA_MAPPING = re.compile(r"@(Get|Post|Put|Patch|Delete|Request)Mapping\s*(?:\(([^)]*)\))?")
 JAVA_GUARD = re.compile(r"@(PreAuthorize|Secured|RolesAllowed)\b")
 JAVA_INPUT = re.compile(r"@(?:RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue)(?:\([^)]*\))?\s+(?:final\s+)?[\w<>\[\],.? ]+?\s+(\w+)\s*[,)]")
+
+
+GO_ROUTE = re.compile(r"""\b[A-Za-z_][\w.]*\.(HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\s*\(\s*"((?:[A-Z]+ )?/[^"]*)"\s*,(.*)""")
+GO_USE = re.compile(r"\.Use\s*\(\s*([A-Za-z_][\w.]*)")
+GO_READ = r"(?:\.URL\.Query\(\)|\.FormValue\(|\.PostFormValue\(|\.Query\(|\.Param\(|\.PathValue\(|mux\.Vars\(|\.Header\.Get\()"
+GO_INPUT = re.compile(GO_READ)
+GO_INPUT_NAME = re.compile(r"\b([A-Za-z_]\w*)\s*:?=\s*[^\n]*" + GO_READ)
+CS_HTTP = re.compile(r"\[Http(Get|Post|Put|Patch|Delete)\s*(?:\(\s*\"([^\"]*)\")?")
+CS_ROUTE = re.compile(r"\[Route\s*\(\s*\"([^\"]*)\"")
+CS_MAP = re.compile(r"\.Map(Get|Post|Put|Patch|Delete)\s*\(\s*\"([^\"]*)\"\s*,\s*(?:async\s*)?\(([^)]*)\)")
+DIRECT_INPUT = {"JS": JS_INPUT, "GO": GO_INPUT}
 
 
 def _block_end(lines: list[str], start: int) -> int:
@@ -207,8 +237,82 @@ def _java_routes(rel: str, lines: list[str]) -> list[Route]:
     return out
 
 
+def _go_routes(rel: str, lines: list[str]) -> list[Route]:
+    out, global_guard = [], None
+    for i, line in enumerate(lines, 1):
+        if COMMENT.match(line):
+            continue
+        use = GO_USE.search(line)
+        if use and GUARD_NAME.search(use.group(1)):
+            global_guard = global_guard or use.group(1)
+        m = GO_ROUTE.search(line)
+        if not m:
+            continue
+        verb, path = m.group(1).upper(), m.group(2)
+        if " " in path:
+            verb, path = path.split(" ", 1)
+        elif verb in {"HANDLEFUNC", "HANDLE"}:
+            verb = "ANY"
+        before = m.group(3).split("func(")[0]
+        names = re.findall(r"[A-Za-z_][\w.]*", before)
+        start = i
+        if "func(" not in m.group(3) and names:                       # a named handler: its body is the route's body
+            handler = names[-1].split(".")[-1]
+            names = names[:-1]
+            start = next((n for n, l in enumerate(lines, 1) if re.match(rf"func\s+(?:\([^)]*\)\s*)?{re.escape(handler)}\s*\(", l)), i)
+        guard = next((n for n in names if GUARD_NAME.search(n)), None)
+        end = _block_end(lines, start)
+        text = "\n".join(lines[start - 1:end])
+        out.append(Route(rel, start, end, f"{verb} {path}", guard or global_guard, text, set(GO_INPUT_NAME.findall(text)) - {"err", "_"}))
+    return out
+
+
+def _cs_routes(rel: str, lines: list[str]) -> list[Route]:
+    out: list[Route] = []
+    prefix, class_guard, pending = "", None, []
+
+    def names(parameters: str) -> set[str]:
+        cleaned = re.sub(r"\[[^\]]*\]", "", parameters)
+        return {p.split("=")[0].split()[-1] for p in cleaned.split(",") if p.split("=")[0].split()}
+
+    for i, line in enumerate(lines, 1):
+        s = line.strip()
+        mapped = CS_MAP.search(s)
+        if mapped:                                                    # minimal API: app.MapGet("/x", (string q) => ...)
+            end = _block_end(lines, i)
+            text = "\n".join(lines[i - 1:end])
+            guard = "RequireAuthorization" if "RequireAuthorization" in text else None
+            out.append(Route(rel, i, end, f"{mapped.group(1).upper()} {mapped.group(2)}", guard, text, names(mapped.group(3))))
+            continue
+        if s.startswith("["):
+            pending.append(s)
+            continue
+        if not s or COMMENT.match(line):
+            continue
+        notes = " ".join(pending)
+        pending = []
+        declared = re.search(r"\bclass\s+(\w+)", s)
+        if declared:
+            route = CS_ROUTE.search(notes)
+            prefix = "/" + route.group(1).strip("/").replace("[controller]", re.sub(r"Controller$", "", declared.group(1)).lower()) if route else ""
+            class_guard = "Authorize" if "[Authorize" in notes else None
+            continue
+        m = CS_HTTP.search(notes)
+        if not m:
+            continue
+        guard = None if "[AllowAnonymous" in notes else "Authorize" if "[Authorize" in notes else class_guard
+        end = _block_end(lines, i)
+        signature = re.search(r"\((.*)\)", " ".join(x.strip() for x in lines[i - 1:min(end, i + 6)]).split("{")[0])
+        path = "/".join(x for x in (prefix.strip("/"), (m.group(2) or "").strip("/")) if x)
+        out.append(Route(rel, i, end, f"{m.group(1).upper()} /{path}", guard, "\n".join(lines[i - 1:end]), names(signature.group(1)) if signature else set()))
+    return out
+
+
+ROUTE_READERS = {"JS": _js_routes, "JAVA": _java_routes, "GO": _go_routes, "CS": _cs_routes}
+
+
 def _routes(kind: str, rel: str, lines: list[str]) -> list[Route]:
-    return _js_routes(rel, lines) if kind == "JS" else _java_routes(rel, lines) if kind == "JAVA" else []
+    return ROUTE_READERS[kind](rel, lines)
 
 
 def _sources(index: RepoIndex) -> dict[str, tuple[str, list[str]]]:
@@ -264,14 +368,10 @@ def _reach(f: Finding, kind: str, language: str, inside: Route | None, symbol: s
            sources: dict[str, tuple[str, list[str]]]) -> None:
     """Say which route reaches the statement, when Ripple can tell, and say so plainly when it cannot."""
     exp = f.exploitability
-    if kind not in WITH_ROUTES:
-        f.evidence.append(EvidenceItem(kind="scanner", file=f.location.file, detail=f"Statement rule for {language}: Ripple reads no routes, call graph or data flow "
-                                       "for this language, so it does not say whether a request reaches this line"))
-        return
     if inside:
         exp.reachable, exp.entry_points, exp.authenticated = True, [inside.key], bool(inside.guard)
         exp.attack_path = [f"{inside.key} ({'auth: ' + inside.guard if inside.guard else 'no auth guard'})"]
-        direct = JS_INPUT.search(statement) if kind == "JS" else None
+        direct = DIRECT_INPUT[kind].search(statement) if kind in DIRECT_INPUT else None
         named = sorted(n for n in inside.inputs if re.search(rf"\b{re.escape(n)}\b", statement))
         if direct or named:
             exp.user_controlled_input = True
@@ -289,7 +389,7 @@ def _reach(f: Finding, kind: str, language: str, inside: Route | None, symbol: s
         exp.attack_path = [f"{first.key} ({'auth: ' + first.guard if first.guard else 'no auth guard'})", f"{symbol}()"]
         call = re.search(rf"\b{re.escape(symbol)}\s*\(([^)]*)\)", first.text)
         passed = sorted(n for n in first.inputs if call and re.search(rf"\b{re.escape(n)}\b", call.group(1)))
-        if passed or (kind == "JS" and call and JS_INPUT.search(call.group(1))):
+        if passed or (kind in DIRECT_INPUT and call and DIRECT_INPUT[kind].search(call.group(1))):
             exp.user_controlled_input = True
             f.tainted_params = passed
         f.evidence.append(EvidenceItem(kind="dataflow", file=first.file, line=first.start,
@@ -304,7 +404,7 @@ def _calls(route: Route, symbol: str, target_file: str, kind: str, sources: dict
     """Does the route's handler call ``symbol`` as defined in ``target_file``? By name; in Java the receiver's declared type must be that file's class."""
     if sources[route.file][0] != kind or not re.search(rf"\b{re.escape(symbol)}\s*\(", route.text):
         return False
-    if kind != "JAVA":
+    if kind not in {"JAVA", "CS"}:
         return True
     owner = target_file.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     caller_text = "\n".join(sources[route.file][1])
@@ -327,7 +427,7 @@ def _unguarded(kind: str, rel: str, lines: list[str], routes: list[Route]) -> li
                          evidence=[EvidenceItem(kind="auth", file=rel, line=r.start, detail=f"{len(guarded)} sibling routes in this file require {', '.join(names)}; {r.key} does not",
                                                 code=lines[r.start - 1].strip()[:200])])
         f.exploitability.reachable, f.exploitability.entry_points, f.exploitability.authenticated = True, [r.key], False
-        f.exploitability.user_controlled_input = bool(r.inputs) or bool(JS_INPUT.search(r.text))
+        f.exploitability.user_controlled_input = bool(r.inputs) or bool(kind in DIRECT_INPUT and DIRECT_INPUT[kind].search(r.text))
         f.exploitability.attack_path = [f"{r.key} (no auth guard)"]
         out.append(_fix(f, kind))
     return out

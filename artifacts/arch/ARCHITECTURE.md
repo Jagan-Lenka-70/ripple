@@ -65,8 +65,7 @@ avoided, and the evaluation compares the three strategies on the same patches (`
 | Language | What Ripple reads |
 |---|---|
 | Python | Call graph and data flow: a finding says whether a request reaches it and with which value |
-| JavaScript, TypeScript (Express-style routes), Java (Spring mappings) | Statement rules; routes and their guards; request values used in a handler; callers one call deep, by name. A route without the guard of its sibling routes is reported |
-| Go, C# | Statement rules only. Each finding says that reachability was not analysed |
+| JavaScript, TypeScript (Express-style routes), Java (Spring mappings), Go (net/http, gin, echo, chi), C# (controller attributes, minimal API) | Statement rules; routes and their guards; request values used in a handler; callers one call deep, by name. A route without the guard of its sibling routes is reported. No data flow across calls |
 | Any other | Not analysed, and reported as such; findings come in through imported SARIF |
 
 Everything after detection (status, score, gate, decision memory, reports) is the same for every language. Proposed

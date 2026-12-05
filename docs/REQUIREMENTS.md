@@ -75,22 +75,22 @@ remediation are on every finding. Walkthrough step 1 counts them (17 of 17 on th
 | Q8 decision memory | met | Core requirement 10; original and later decisions are both kept |
 | Q9 no automatic suppression; an engineer confirms; expired, conflicting or out-of-scope evidence to review | met | Core requirement 10 |
 | Q10 AI-generated code treated the same | met | Core requirement 7 |
-| Q11 policy enforcement is core; wider CI/CD is optional; real-time feedback is core | met | Gate and staged check are built and tested. The GitHub Actions workflow ran on pull request 5 of this repository (gate PASS, SARIF artifact); GitLab, Jenkins and Azure DevOps are examples in `docs/PIPELINES.md` that we have not run |
+| Q11 policy enforcement is core; wider CI/CD is optional; real-time feedback is core | met | Gate and staged check are built and tested. The GitHub Actions workflow ran on pull request 5 of this repository (gate PASS, SARIF artifact); GitLab, Jenkins and Azure DevOps are examples in `docs/PIPELINES.md`: a test runs their scan commands in a local git repository (`code/test/test_pipeline_examples.py`); we have not run those platforms |
 | Q12 data provided | met | The Atlas sample and its historical findings, which are imported as precedents: shown, never applied. Results from another scanner come in as SARIF |
 | Q13 no real or confidential data | met | Constraints above |
 | Q14 restricted internet or hosted models | met | Constraints above |
 | Q15 open source, licences documented | met | Constraints above |
 | Q16 what to submit | partly | Everything except the demo video (submission requirement 18) |
-| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language: Python has data flow and reachability; JavaScript, TypeScript and Java have statement rules plus routes, guards, request input and callers one call deep; Go and C# have statement rules only; dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF. The non-Python rules were tested on our own sample only (`code/samples/polyglot`) |
+| Q17 scoring and bonus | partly | Decision memory and reachability analysis are built. Multi-language: Python has data flow and reachability; JavaScript, TypeScript, Java, Go and C# have statement rules plus routes, guards, request input and callers one call deep; dependency manifests for pip, Maven, Gradle and npm are read; any other language comes in through imported SARIF. The non-Python rules were tested on our own sample (`code/samples/polyglot`) and a reviewer's test files, not on public code |
 | Q19 reference code | met | `code/samples/atlas` is the organisers' sample, unmodified |
 
 ## Optional enhancements
 
 | Item | Status |
 |---|---|
-| CI/CD integration, pull-request comments, build gates, policy as code | run on GitHub Actions (pull request 5); other platforms as examples |
+| CI/CD integration, pull-request comments, build gates, policy as code | run on GitHub Actions (pull request 5). For GitLab CI, Jenkins and Azure DevOps the scan commands of each example are run by a test in a local git repository; the platforms themselves were not run |
 | Audit reporting, automated patch generation, security test generation, fix validation, multi-scanner correlation | built |
-| IDE feedback | built: a VS Code extension that checks the staged change each time it is updated (`docs/IDE.md`). Run in VS Code 1.90.2 on macOS. Loaded from source, not packaged |
+| IDE feedback | built: a VS Code extension that checks the staged change each time it is updated (`docs/IDE.md`). Run in VS Code 1.90.2 on macOS, loaded from source. A packaged `.vsix` is included and installs with `code --install-extension`; we did not get a window running from the installed copy |
 | Dashboards, trend analysis | built: the Trends screen, from the scans saved on the instance (`/api/trends`) |
 
 ## What to keep in mind when reading "met"

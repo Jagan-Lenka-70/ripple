@@ -40,6 +40,9 @@ def cmd_scan(a: argparse.Namespace) -> int:
     if a.release and (a.staged or a.base or a.head or a.patch or a.head_dir):
         raise ValueError("--release checks a whole build: give the build's directory, not a change")
     if a.staged:
+        inside = subprocess.run(["git", "-C", str(repo), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+        if inside.returncode != 0 or inside.stdout.strip() != "true":
+            raise ValueError(f"--staged needs a git working copy and {repo.resolve()} is not one. Run it inside your repository, or check a diff file with --patch")
         patch = subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--no-color"], capture_output=True, text=True, check=True).stdout
         if not patch.strip():
             print("ripple: nothing staged", file=sys.stderr)

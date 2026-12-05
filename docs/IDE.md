@@ -46,7 +46,9 @@ In a folder you have not marked as trusted, the extension reads `ripple.python`,
 
 ### Limits
 
-- It is loaded from source. It is not packaged as a `.vsix` and is not on the Marketplace.
+- A packaged copy is in the repository: `code --install-extension code/ide/vscode-extension/ripple-security-0.1.0.vsix`
+  (rebuild it with `python code/ide/vscode-extension/build_vsix.py`). VS Code 1.90.2 installed and listed it. We ran the
+  extension loaded from source; we did not get a window running from the installed copy. It is not on the Marketplace.
 - It reacts when the staged change is updated, not on each keystroke or save.
 - In a workspace with several folders it checks the first one.
 - Tested on one VS Code version and one operating system.

@@ -94,7 +94,7 @@ def _fix_sqli(f: Finding, index: RepoIndex) -> Fix:
         converted = re.sub(r"('%|')?\{(\w+)\}(%'|')?", repl, inner)
         return f'"{converted}"'
 
-    new_body = re.sub(r'f"[^"\n]*\{\w+\}[^"\n]*"', to_bind, new_body)
+    new_body = re.sub(r'f"[^"\n]*\{\w+\}[^"\n]*"', to_bind, _as_fstrings(new_body))
     if not params:
         raise NoTemplate("could not locate interpolated values to bind")
     bound = new_body
@@ -121,6 +121,30 @@ def _fix_sqli(f: Finding, index: RepoIndex) -> Fix:
     test = _regression_test_sqli(f, index)
     return Fix(patch=patch, summary=f"Bind {', '.join(params)} as named parameters in {fn.short}() instead of interpolating them into SQL",
                regression_test=test[1] if test else None, regression_path=test[0] if test else None)
+
+
+SQL_VERB = re.compile(r"(?i)\b(?:select|insert|update|delete)\b")
+
+
+def _as_fstrings(body: str) -> str:
+    """Rewrite ``"... %s" % value`` and ``"..." + value + "..."`` as f-strings, so one template binds all three spellings."""
+    def percent(m: re.Match[str]) -> str:
+        literal, names = m.group(1), [a.strip() for a in m.group(2).strip("() ").split(",") if a.strip()]
+        if not SQL_VERB.search(literal) or "{" in literal or not all(re.fullmatch(r"[A-Za-z_]\w*", n) for n in names):
+            return m.group(0)
+        if len(re.findall(r"%[sd]", literal.replace("%%", ""))) != len(names):
+            return m.group(0)
+        left = iter(names)
+        return 'f"' + re.sub(r"%%|%[sd]", lambda x: "%" if x.group(0) == "%%" else "{" + next(left) + "}", literal[1:-1]) + '"'
+
+    def plus(m: re.Match[str]) -> str:
+        parts = re.findall(r'"[^"\n]*"|str\(\w+\)|[A-Za-z_]\w*', m.group(0))
+        if not SQL_VERB.search(m.group(0)) or "{" in m.group(0) or all(p.startswith('"') for p in parts):
+            return m.group(0)
+        return 'f"' + "".join(p[1:-1] if p.startswith('"') else "{" + (p[4:-1] if p.startswith("str(") else p) + "}" for p in parts) + '"'
+
+    body = re.sub(r'(?<![\w"])("[^"\n]*%[sd][^"\n]*")\s*%\s*(\([^()\n]*\)|[A-Za-z_]\w*)', percent, body)
+    return re.sub(r'(?<![\w"])"[^"\n]*"(?:\s*\+\s*(?:"[^"\n]*"|str\(\w+\)|[A-Za-z_]\w*(?![\w(.\[])))+', plus, body)
 
 
 def _dbapi_style(source: str) -> str | None:

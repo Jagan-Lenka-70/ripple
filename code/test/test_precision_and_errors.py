@@ -98,3 +98,43 @@ def test_bad_requests_get_an_error_message_not_a_server_error(client) -> None:
     assert client.post("/api/scans/S-nope/findings/F-nope/fix", json={}).status_code == 404
     scan = client.post("/api/scans", json={"repo": "atlas", "use_bandit": False}).json()
     assert client.post(f"/api/scans/{scan['scan_id']}/findings/F-nope/fix", json={}).status_code == 404
+
+
+OLD_STYLE = '''import sqlite3
+from flask import Flask, jsonify, request
+
+app = Flask(__name__)
+
+
+@app.route("/a")
+def percent():
+    name = request.args.get("name", "")
+    cur = sqlite3.connect("x.db").cursor()
+    cur.execute("SELECT id FROM users WHERE name = '%s' AND team = '%s'" % (name, name))
+    return jsonify(cur.fetchall())
+
+
+@app.route("/b")
+def plus():
+    name = request.args.get("name", "")
+    cur = sqlite3.connect("x.db").cursor()
+    cur.execute("SELECT id FROM users WHERE name = '" + name + "'")
+    return jsonify(cur.fetchall())
+'''
+
+
+def test_sql_built_with_percent_or_plus_gets_a_fix_that_binds_the_value(tmp_path) -> None:
+    r = _scan(tmp_path, "app.py", OLD_STYLE)
+    found = {f.location.start_line: f for f in r.findings if f.vuln_type == "SQL Injection"}
+    assert sorted(found) == [11, 19]
+    assert '+    cur.execute("SELECT id FROM users WHERE name = :name", {"name": name})' in propose_fix(found[19], tmp_path).patch
+    fixed = propose_fix(found[11], tmp_path).patch
+    assert '+    cur.execute("SELECT id FROM users WHERE name = :name AND team = :name", {"name": name})' in fixed
+
+
+def test_the_staged_check_outside_a_git_repository_says_so(tmp_path, capsys) -> None:
+    from ripple.cli import main
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+    assert main(["scan", str(tmp_path), "--staged"]) == 2
+    err = capsys.readouterr().err
+    assert "--staged needs a git working copy" in err and "usage: git" not in err
