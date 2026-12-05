@@ -35,6 +35,7 @@ async function init() {
   const cat = await api("/api/demo");
   $("#repo").innerHTML = cat.repos.map((r) => `<option ${r === "atlas" ? "selected" : ""}>${esc(r)}</option>`).join("");
   $("#patch").innerHTML += cat.patches.map((p) => `<option>${esc(p)}</option>`).join("");
+  $("#sarif").innerHTML += (cat.sarif || []).map((p) => `<option>${esc(p)}</option>`).join("");
   refreshQueueBadge();
 }
 
@@ -43,7 +44,7 @@ $("#run").addEventListener("click", async () => {
   btn.disabled = true;
   $("#run-status").textContent = "Reviewing…";
   const text = $("#patch-text").value.trim();
-  const body = { repo: $("#repo").value, scope: $("#scope").value, patch: text ? null : ($("#patch").value || null), patch_text: text || null };
+  const body = { repo: $("#repo").value, scope: $("#scope").value, patch: text ? null : ($("#patch").value || null), patch_text: text || null, sarif: $("#sarif").value || null };
   try {
     const t0 = performance.now();
     scan = await api("/api/scans", { method: "POST", body: JSON.stringify(body) });
@@ -116,6 +117,8 @@ function renderScan() {
   $("#findings").innerHTML = html || `<p class="muted">No findings.</p>`;
   document.querySelectorAll("tr.finding").forEach((r) => r.addEventListener("click", () => openFinding(r.dataset.id)));
 
+  $("#compare-card").classList.toggle("hidden", !(scan.mode === "diff" && scan.patch && scan.patch !== "uploaded.patch"));
+  $("#compare").innerHTML = "";
   const st = scan.context_stats;
   $("#ctx-stats").textContent = st ? `${st.items} items · ${st.files_in_scope}/${st.files_total} files · ${st.loc_in_scope}/${st.loc_total} LOC · ${st.pruned} pruned` : "";
   $("#context").innerHTML = scan.context_items.length
@@ -316,4 +319,27 @@ document.addEventListener("click", async (ev) => {
       `<li><b>${esc(x.vuln_type)}</b> <code>${esc(x.where)}</code>: ${esc(x.assessment.replace(/_/g, " "))}. ${esc(x.reasoning)} <i>${esc(x.question_for_owner)}</i></li>`).join("")}</ul>` : "No finding needs a judgement call.")
       + (r.enabled ? ` <span class="muted">${esc(r.note)}</span>` : "");
   } catch (e) { out.textContent = String(e.message || e); }
+});
+
+// Context comparison: Ripple vs changed-files-only vs plain scanner + diff, on the change being reviewed.
+$("#compare-run").addEventListener("click", async () => {
+  const out = $("#compare");
+  out.textContent = "Re-running the change with the two simpler approaches…";
+  try {
+    const c = await api(`/api/scans/${encodeURIComponent(scan.scan_id)}/compare`);
+    const names = ["ripple", "changed_only", "plain_scanner_diff"];
+    const st = (v) => v ? esc(v.replace("+non_actionable", " · non-actionable").replace(/_/g, " ")) : `<span class="muted">not reported</span>`;
+    const head = names.map((n) => {
+      const a = c.approaches[n];
+      const read = n === "plain_scanner_diff" ? "whole repository, twice" : `${a.files}/${a.files_total} files · ${a.loc}/${a.loc_total} LOC`;
+      const score = c.labelled ? `<div><b>${a.correct}/${a.of}</b> statuses correct</div>` : "";
+      return `<th>${esc(a.label)}<div class="small muted">${read}</div>${score}<div class="small">gate <b>${esc(a.gate)}</b></div></th>`;
+    }).join("");
+    const rows = c.rows.map((r) => `<tr><td>${esc(r.what)}${r.expected ? `<div class="small muted">expected: ${st(r.expected)}</div>` : ""}</td>${names.map((n) => {
+      const mark = r.ok ? (r.ok[n] ? ` <span class="ok">✓</span>` : ` <span class="bad">✗</span>`) : "";
+      return `<td class="small">${st(r[n])}${mark}</td>`;
+    }).join("")}</tr>`).join("");
+    out.innerHTML = `<table><thead><tr><th>Finding</th>${head}</tr></thead><tbody>${rows || `<tr><td colspan="4" class="muted">All three approaches agree on this change.</td></tr>`}</tbody></table>
+      <p class="small muted">${c.labelled ? `Labelled evaluation change (expected gate ${esc(c.expected_gate)}); ✓/✗ against the labels in code/eval/ground_truth.yaml.` : "Not a labelled change: the table shows only where the approaches disagree."}</p>`;
+  } catch (e) { out.textContent = `Could not compare: ${e.message}`; }
 });

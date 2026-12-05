@@ -82,3 +82,37 @@ def test_api_four_eyes(client: TestClient) -> None:
     assert client.post(f"/api/decisions/{d['decision_id']}/approve", json={"actor": "bob"}).json()["status"] == "active"
     audit = client.get("/api/audit").json()
     assert audit["decisions_chain"]["ok"] and audit["audit_chain"]["ok"]
+
+
+def test_api_imports_existing_scanner_sarif(client: TestClient) -> None:
+    assert "enterprise-sast-candidate-b.sarif" in client.get("/api/demo").json()["sarif"]
+    r = client.post("/api/scans", json={"repo": "atlas", "patch": "candidate-b.patch", "use_bandit": False,
+                                        "sarif": "enterprise-sast-candidate-b.sarif"}).json()
+    sqli = next(f for f in r["findings"] if f["location"]["file"].endswith("services.py") and f["vuln_type"] == "SQL Injection")
+    assert "enterprise-sast" in sqli["tools"] and sqli["change_status"] == "newly_introduced"
+    assert r["gate"]["verdict"] == "BLOCK"
+    assert client.post("/api/scans", json={"repo": "atlas", "sarif": "../patches/x.sarif"}).status_code == 404
+
+
+def test_imported_result_without_a_ripple_rule_needs_context() -> None:
+    from conftest import ATLAS, ORG, ROOT
+
+    from ripple.engine import ScanOptions, full_scan
+
+    r = full_scan(ATLAS, ScanOptions(org_pack=ORG, use_bandit=False, sarif=[ROOT / "code/samples/sarif/enterprise-sast-atlas-main.sarif"]))
+    only = [f for f in r.findings if f.tools == ["enterprise-sast"]]
+    assert only and all(f.actionability.verdict == "needs_context" for f in only)
+    trap = next(f for f in r.findings if f.location.symbol == "filtered_products")
+    assert "enterprise-sast" in trap.tools and trap.actionability.verdict == "likely_non_actionable"
+
+
+def test_api_compare_shows_where_context_changes_the_answer(client: TestClient) -> None:
+    sid = client.post("/api/scans", json={"repo": "atlas", "patch": "candidate-c-document-preview.patch", "use_bandit": False}).json()["scan_id"]
+    c = client.get(f"/api/scans/{sid}/compare").json()
+    a = c["approaches"]
+    assert c["labelled"] and a["ripple"]["correct"] == a["ripple"]["of"]
+    assert a["plain_scanner_diff"]["correct"] < a["changed_only"]["correct"] < a["ripple"]["correct"]
+    row = next(r for r in c["rows"] if r["key"] == "path_traversal@DocumentStore.read_by_name")
+    assert row["ripple"] == "exposed_by_change" and row["plain_scanner_diff"] == "pre_existing"
+    full = client.post("/api/scans", json={"repo": "atlas", "use_bandit": False}).json()["scan_id"]
+    assert client.get(f"/api/scans/{full}/compare").status_code == 422

@@ -58,6 +58,14 @@ def _patch_file(name: str) -> Path:
     raise HTTPException(404, f"unknown patch {name!r}")
 
 
+def _sarif_file(name: str) -> Path:
+    d = SAMPLES / "sarif"
+    p = (d / name).resolve()
+    if p.is_relative_to(d.resolve()) and p.is_file() and p.suffix == ".sarif":
+        return p
+    raise HTTPException(404, f"unknown SARIF file {name!r}")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__}
@@ -78,13 +86,15 @@ class ScanRequest(BaseModel):
     patch_text: str | None = Field(None, description="unified diff to review", max_length=MAX_PATCH)
     scope: str = Field("adaptive", pattern="^(changed|adaptive|full)$")
     use_bandit: bool = True
+    sarif: str | None = Field(None, description="name of a bundled SARIF export from an existing scanner, e.g. enterprise-sast-candidate-b.sarif")
 
 
 @app.get("/api/demo")
 def demo_catalog() -> dict[str, Any]:
     patches = sorted({p.name for d in (SAMPLES / "patches", SAMPLES / "atlas" / "exercises") if d.is_dir() for p in d.glob("*.patch")})
-    repos = sorted(p.name for p in SAMPLES.iterdir() if p.is_dir() and p.name not in {"patches", "org-packs"} and not p.name.startswith("."))
-    return {"repos": repos, "patches": patches}
+    repos = sorted(p.name for p in SAMPLES.iterdir() if p.is_dir() and p.name not in {"patches", "org-packs", "sarif"} and not p.name.startswith("."))
+    sarif = sorted(p.name for p in (SAMPLES / "sarif").glob("*.sarif")) if (SAMPLES / "sarif").is_dir() else []
+    return {"repos": repos, "patches": patches, "sarif": sarif}
 
 
 def _dump(scan) -> dict[str, Any]:
@@ -102,7 +112,8 @@ def create_scan(req: ScanRequest) -> dict[str, Any]:
     from .store import save_scan
 
     repo = _repo(req.repo)
-    opts = ScanOptions(org_pack=_org_pack(req.repo), memory_home=_home() / "memory", scope=req.scope, use_bandit=req.use_bandit)
+    opts = ScanOptions(org_pack=_org_pack(req.repo), memory_home=_home() / "memory", scope=req.scope, use_bandit=req.use_bandit,
+                       sarif=[_sarif_file(req.sarif)] if req.sarif else [])
     try:
         if req.patch_text:
             r = diff_scan(repo, patch_text=req.patch_text, opts=opts, patch_name="uploaded.patch")
@@ -145,6 +156,24 @@ def model_review(scan_id: str) -> dict[str, Any]:
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, str(exc)) from exc
     return mr.review(scan.model_dump(mode="json"))
+
+
+@app.get("/api/scans/{scan_id}/compare")
+def compare_scan(scan_id: str) -> dict[str, Any]:
+    """Same change, two simpler approaches (changed files only; plain scanner + diff) next to Ripple's answer."""
+    from .compare import compare
+    from .store import load_scan
+
+    try:
+        scan = load_scan(_home(), scan_id)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if scan.mode != "diff" or not scan.patch or scan.patch == "uploaded.patch":
+        raise HTTPException(422, "comparison is available for reviews of a bundled change")
+    try:
+        return compare(scan, _repo(scan.repo), _patch_file(scan.patch).read_text(encoding="utf-8"), _org_pack(scan.repo))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/scans/{scan_id}/report", response_class=PlainTextResponse)

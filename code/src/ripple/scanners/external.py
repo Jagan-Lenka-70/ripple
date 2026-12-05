@@ -52,7 +52,13 @@ def run_bandit(index: RepoIndex, files: set[str] | None, errors: list[str]) -> t
             cwe=f"CWE-{r['issue_cwe']['id']}" if r.get("issue_cwe") else None,
             evidence=[EvidenceItem(kind="scanner", file=rel, line=r["line_number"], detail=f"bandit {r['test_id']} severity={r['issue_severity']} confidence={r['issue_confidence']}")],
         )
-        if r.get("test_id", "").startswith(("B40", "B41")):  # import-only advisories: the call itself is analysed by Ripple's rules
+        line_text = index.line(rel, r["line_number"]) or ""
+        if re.search(r"#\s*(nosec|noqa:\s*S\d+)", line_text):  # the team already reviewed and suppressed this line
+            f.actionability.verdict = "likely_non_actionable"
+            f.disposition = "non_actionable"
+            f.actionability.reasons.append("Suppressed in code by the team (" + re.search(r"#\s*(nosec|noqa:\s*S\d+)", line_text).group(0)
+                                           + "); shown so the suppression itself can be reviewed")
+        elif r.get("test_id", "").startswith(("B40", "B41")):  # import-only advisories: the call itself is analysed by Ripple's rules
             f.actionability.verdict = "likely_non_actionable"
             f.disposition = "non_actionable"
             f.actionability.reasons.append("Bandit import advisory: importing a module is not a vulnerability; calls into it are analysed separately")

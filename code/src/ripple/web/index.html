@@ -25,6 +25,9 @@
       <label>Context scope
         <select id="scope"><option value="adaptive" selected>adaptive</option><option value="changed">changed files only</option><option value="full">full repository</option></select>
       </label>
+      <label title="Findings exported by a scanner you already run (SARIF 2.1.0). Ripple merges them with its own and applies the same status, context and gate.">Existing scanner results
+        <select id="sarif"><option value="">— none —</option></select>
+      </label>
       <button id="run" class="primary">Run review</button>
       <details class="paste"><summary>…or paste a diff</summary><textarea id="patch-text" rows="6" placeholder="unified diff (git diff output)"></textarea></details>
       <span id="run-status" class="muted" role="status"></span>
@@ -54,6 +57,13 @@
           <div class="btns" id="exports"></div>
           <h3>Coverage</h3><div id="coverage" class="muted small"></div>
         </div>
+      </div>
+      <div class="card hidden" id="compare-card">
+        <div class="row-between"><h3>Would a simpler approach get this change right?</h3>
+          <button class="small" id="compare-run">Compare with simpler approaches</button></div>
+        <p class="muted small">Same change, reviewed three ways: Ripple with planned context, the same engine reading only the changed files,
+          and a plain scanner run on the whole repository before and after (what most pipelines do today).</p>
+        <div id="compare"></div>
       </div>
     </div>
   </section>

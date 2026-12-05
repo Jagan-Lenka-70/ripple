@@ -7,6 +7,8 @@ and the reason for each metric are stored on the finding.
 
 from __future__ import annotations
 
+import re
+
 import math
 from datetime import date, timedelta
 from typing import Any
@@ -75,6 +77,8 @@ def score(f: Finding, policy: dict[str, Any], today: date | None = None) -> None
     base = cvss31(av, meta.ac, pr, meta.ui, meta.c, meta.i, meta.a)
     rationale.append(f"C:{meta.c}/I:{meta.i}/A:{meta.a} impact defaults for {f.cwe or meta.vuln_type}")
     level = level_for(base)
+    if f.rule_family == "external":
+        level = _cap_to_tool_severity(f, level, rationale)
     if f.actionability.verdict == "likely_non_actionable":
         rationale.append("Shown as info: validated as likely non-actionable (" + "; ".join(f.actionability.reasons)[:140] + ")")
         level = "info"
@@ -84,6 +88,23 @@ def score(f: Finding, policy: dict[str, Any], today: date | None = None) -> None
     f.severity.rationale = rationale
     _confidence(f)
     _priority(f, policy, today or date.today())
+
+
+TOOL_LEVEL = {"low": "low", "note": "low", "medium": "medium", "warning": "medium", "high": "high", "error": "high"}
+ORDER = ["info", "low", "medium", "high", "critical"]
+
+
+def _cap_to_tool_severity(f: Finding, level: str, rationale: list[str]) -> str:
+    """Ripple has no rule (and no CVSS knowledge) for an unmapped external result: never rate it above the reporting tool."""
+    for e in f.evidence:
+        m = re.search(r"(?:severity=|level )(low|medium|high|note|warning|error)\b", e.detail or "", re.I)
+        if m:
+            cap = TOOL_LEVEL[m.group(1).lower()]
+            if ORDER.index(cap) < ORDER.index(level):
+                rationale.append(f"Capped at {cap}: the reporting tool rated it {m.group(1).lower()} and Ripple has no rule for this pattern")
+                return cap
+            return level
+    return level
 
 
 def _confidence(f: Finding) -> None:

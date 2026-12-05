@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "enterprise-sast",
+          "version": "9.4.0",
+          "informationUri": "https://example.invalid/enterprise-sast",
+          "rules": [
+            {
+              "id": "SAST-SQLI-001",
+              "name": "SqlInjection",
+              "shortDescription": {
+                "text": "SQL query built from untrusted input"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "CWE-89"
+                ]
+              }
+            },
+            {
+              "id": "SAST-PATH-004",
+              "name": "PathTraversal",
+              "shortDescription": {
+                "text": "File path built from untrusted input"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "CWE-22"
+                ]
+              }
+            },
+            {
+              "id": "SAST-ERR-012",
+              "name": "GenericExceptionHandler",
+              "shortDescription": {
+                "text": "Catch-all exception handler; check that no internal detail reaches the client"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "CWE-209"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "properties": {
+        "description": "Sample export from an existing enterprise SAST tool, run on Atlas main (demo data, fictional tool)."
+      },
+      "results": [
+        {
+          "ruleId": "SAST-SQLI-001",
+          "level": "error",
+          "message": {
+            "text": "Tainted string reaches SQL text() in catalog_search"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/atlas_order_services/product_queries.py"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "SAST-SQLI-001",
+          "level": "error",
+          "message": {
+            "text": "f-string interpolated into SQL text() in filtered_products"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/atlas_order_services/product_queries.py"
+                },
+                "region": {
+                  "startLine": 20
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "SAST-PATH-004",
+          "level": "warning",
+          "message": {
+            "text": "Path joined with caller-supplied name in read_by_name"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/atlas_order_services/document_store.py"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "SAST-ERR-012",
+          "level": "note",
+          "message": {
+            "text": "Catch-all exception handler"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/atlas_order_services/errors.py"
+                },
+                "region": {
+                  "startLine": 24
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

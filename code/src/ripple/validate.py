@@ -26,6 +26,12 @@ def validate(findings: list[Finding], index: RepoIndex) -> None:
         if f.rule_family in ROUTE_FAMILIES:
             _route_finding(f, index)
             continue
+        if f.rule_family == "external" and f.actionability.verdict == "actionable":
+            # Imported result for a pattern Ripple has no rule for: kept and shown, but Ripple cannot confirm it.
+            f.actionability.verdict = "needs_context"
+            f.actionability.reasons.append(f"Reported only by {', '.join(f.tools)}; Ripple has no rule for this pattern, so it cannot confirm "
+                                           "whether it is exploitable here.")
+            f.actionability.confirmation_question = "Does the imported scanner's guidance apply to this code as deployed?"
         fn = _function_for(f, index)
         if fn is None:
             continue
@@ -61,7 +67,7 @@ def _apply_chains(f: Finding, fn: FunctionInfo, chains: list[list[str]], index: 
     exp.reachable = True
     routes: list[Route] = [r for c in chains for r in index.routes_for_handler(c[0])]
     exp.entry_points = sorted({r.key for r in routes})
-    exp.authenticated = all(r.auth_level for r in routes) if routes else None
+    exp.authenticated = all(r.requires_auth for r in routes) if routes else None
     controlled_any = False
     unguarded_chains = 0
     best_path: list[str] = []
@@ -75,14 +81,14 @@ def _apply_chains(f: Finding, fn: FunctionInfo, chains: list[list[str]], index: 
             f.evidence.append(guard)
         controlled_any = controlled_any or controlled
         for route in route_list:
-            steps = [f"{route.key} ({'auth: ' + route.auth_level if route.auth_level else 'NO AUTH'})"]
+            steps = [f"{route.key} ({'auth: ' + route.auth_level if route.requires_auth else 'NO AUTH'})"]
             steps += [f"{index.functions[q].short}()" for q in chain]
             steps.append(f"{f.sink_api or 'sink'} [sink]")
-            if not best_path or (not route.auth_level and "NO AUTH" not in best_path[0]):
+            if not best_path or (not route.requires_auth and "NO AUTH" not in best_path[0]):
                 best_path = steps
             f.evidence.append(EvidenceItem(
                 kind="dataflow", file=route.file, line=route.line,
-                detail=f"Reachable from {route.key} ({route.auth_level or 'no authentication'}): " + " → ".join(steps[1:]) + (f"; caller input flows: {flow}" if flow else ""),
+                detail=f"Reachable from {route.key} ({route.auth_level if route.requires_auth else 'no authentication'}): " + " → ".join(steps[1:]) + (f"; caller input flows: {flow}" if flow else ""),
             ))
     exp.attack_path = best_path
     exp.user_controlled_input = controlled_any if f.tainted_params else None
