@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 820" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#44546a"/></marker>
+    <style>
+      .b{fill:#fff;stroke:#44546a;stroke-width:1.4}.blue{fill:#e8f1fb;stroke:#0b5cad}.or{fill:#fff3e0;stroke:#c2410c}
+      .red{fill:#fdecec;stroke:#a4161a}.grn{fill:#e0f3e8;stroke:#1a7f4b}.gr{fill:#f4f7fb;stroke:#7b8794}
+      .t{font-size:16px;font-weight:700;fill:#18202b;text-anchor:middle}.s{font-size:12.5px;fill:#4b5766;text-anchor:middle}
+      .l{font-size:12.5px;fill:#4b5766}.h{font-size:20px;font-weight:700;fill:#18202b}.ar{stroke:#44546a;stroke-width:1.5;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1000" height="820" fill="#fff"/>
+  <text x="30" y="36" class="h">Ripple: components, data flow and how the two modes differ</text>
+
+  <rect x="200" y="54" width="600" height="60" rx="8" class="b gr"/>
+  <text x="500" y="79" class="t">Developer or pipeline</text>
+  <text x="500" y="99" class="s">pre-commit hook (staged change) · pull-request workflow · command line · web UI</text>
+  <path d="M500 114V140" class="ar"/>
+
+  <rect x="200" y="142" width="600" height="60" rx="8" class="b blue"/>
+  <text x="500" y="167" class="t">1. Repository index and knowledge packs</text>
+  <text x="500" y="187" class="s">files · functions · call graph · routes and their authorisation level · sinks and guards (YAML)</text>
+  <path d="M360 202V228" class="ar"/><path d="M640 202V228" class="ar"/>
+
+  <rect x="110" y="230" width="380" height="74" rx="8" class="b blue"/>
+  <text x="300" y="255" class="t">2a. Full-repository scan</text>
+  <text x="300" y="275" class="s">scope = everything: code, dependencies,</text>
+  <text x="300" y="291" class="s">configuration, infrastructure; cached as the baseline</text>
+  <rect x="510" y="230" width="380" height="74" rx="8" class="b or"/>
+  <text x="700" y="255" class="t">2b. Diff scan with repository context</text>
+  <text x="700" y="275" class="s">context planner: changed lines → callers, callees, auth,</text>
+  <text x="700" y="291" class="s">config, tests; bounded, each item with its reason</text>
+  <path d="M300 304V330" class="ar"/><path d="M700 304V330" class="ar"/>
+
+  <rect x="70" y="332" width="860" height="84" rx="8" class="b gr"/>
+  <text x="500" y="355" class="t">3. Find candidates (same detectors for both modes), then merge duplicates</text>
+  <rect x="90" y="366" width="330" height="38" rx="6" class="b"/><text x="255" y="390" class="s">Ripple rules: Python, API, infrastructure, dependencies</text>
+  <rect x="435" y="366" width="200" height="38" rx="6" class="b"/><text x="535" y="390" class="s">Bandit adapter</text>
+  <rect x="650" y="366" width="260" height="38" rx="6" class="b"/><text x="780" y="390" class="s">any other scanner, by SARIF import</text>
+  <path d="M500 416V442" class="ar"/>
+
+  <rect x="110" y="444" width="780" height="78" rx="8" class="b red"/>
+  <text x="500" y="468" class="t">4. Validate, score and classify</text>
+  <text x="500" y="488" class="s">reachable? caller-controlled input? guarded?  ·  CVSS 3.1, confidence, priority and fix-by date</text>
+  <text x="500" y="506" class="s">seven statuses with the changed line that caused each  ·  attack-surface change</text>
+  <path d="M225 522V548" class="ar"/><path d="M500 522V548" class="ar"/><path d="M775 522V548" class="ar"/>
+
+  <rect x="70" y="550" width="280" height="92" rx="8" class="b grn"/>
+  <text x="210" y="574" class="t">5a. Fix verifier</text>
+  <text x="210" y="594" class="s">patch on a copy → re-scan →</text>
+  <text x="210" y="610" class="s">repository tests → regression test</text>
+  <text x="210" y="626" class="s">(fails before, passes after)</text>
+  <rect x="360" y="550" width="280" height="92" rx="8" class="b red"/>
+  <text x="500" y="574" class="t">5b. Decision memory</text>
+  <text x="500" y="594" class="s">assumptions re-checked each scan;</text>
+  <text x="500" y="610" class="s">drift suspends; second approver;</text>
+  <text x="500" y="626" class="s">hash-chained, never suppresses</text>
+  <rect x="650" y="550" width="280" height="92" rx="8" class="b or"/>
+  <text x="790" y="574" class="t">5c. Policy gate</text>
+  <text x="790" y="594" class="s">observe · warn · block;</text>
+  <text x="790" y="610" class="s">blocks only change-related</text>
+  <text x="790" y="626" class="s">critical or high findings</text>
+  <path d="M210 642V668" class="ar"/><path d="M500 642V668" class="ar"/><path d="M790 642V668" class="ar"/>
+
+  <rect x="110" y="670" width="780" height="58" rx="8" class="b gr"/>
+  <text x="500" y="694" class="t">Result</text>
+  <text x="500" y="714" class="s">exit status · review comment · SARIF · JSON · assessment worksheet · reviewer summary · audit trail</text>
+
+  <rect x="30" y="744" width="940" height="62" rx="8" fill="#f4f7fb" stroke="#9fb1c7" stroke-dasharray="5 4"/>
+  <text x="44" y="764" class="l" font-weight="700" fill="#18202b">Security controls</text>
+  <text x="44" y="781" class="l">Offline: no network at scan time. Diff paths are checked so a patch cannot write outside the working copy. Fixes run on a copy; a person commits.</text>
+  <text x="44" y="797" class="l">Non-root container. Optional local model is off by default and advisory only: it cannot change a status, a score, a decision or the gate.</text>
+</svg>
