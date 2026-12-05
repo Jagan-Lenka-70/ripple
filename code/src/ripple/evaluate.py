@@ -239,7 +239,8 @@ def to_markdown(e: dict[str, Any]) -> str:
          "All numbers are **measured on Atlas** (n stated per table). Re-run: `ripple eval -o docs/EVALUATION.md --verify-fixes`.", "",
          "> **Read with care.** The team built the rules while studying Atlas, so these scores show the design works on the case it was "
          "designed for; they do not prove accuracy on unseen code. Atlas-specific names live only in `code/samples/org-packs/atlas.yaml`, "
-         "and `code/test/test_generality.py` runs the same engine on a small repository the rules never saw. A pilot on a real team "
+         "and `code/test/test_generality.py` runs the same engine on a small repository the rules never saw. Results on unseen code "
+         "(public repositories and a held-out labelled corpus) are in `docs/EXTERNAL_EVAL.md`. A pilot on a real team "
          "repository (observe mode) is the honest next measurement.", "",
          "## Scenario A — full repository", "",
          f"- {a['labels']} labelled conditions · detected **{a['detected']}/{a['labels']}** · correct verdict **{a['verdict_correct']}/{a['labels']}**",

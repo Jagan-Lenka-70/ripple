@@ -104,7 +104,7 @@ Without Docker (Python 3.14):
 ```bash
 python3.14 -m venv .venv && .venv/bin/pip install -r code/requirements.txt
 export PYTHONPATH=code/src
-.venv/bin/python -m pytest -q -p no:cacheprovider                  # about 200 tests, offline
+.venv/bin/python -m pytest -q -p no:cacheprovider                  # 220 tests, offline
 APP_PORT=8080 .venv/bin/python -m ripple.api                       # UI at http://localhost:8080
 ```
 
@@ -160,15 +160,15 @@ Full tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 | A. Full repository | 16 of 16 labelled conditions reported with the expected verdict, including 3 false-positive traps explained as non-actionable |
 | B. Diff, 7 patches, 14 expected statuses | Adaptive context 14/14; changed files only 13/14; naive full scan plus diff 11/14. Gate correct on 7 of 7 |
 | C. Decision memory | Drift suspends two decisions when a change breaks their assumption; a harmless edit leaves the decision in force |
-| Remediation | 5 of 5 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
+| Remediation | 6 of 6 fixes verified: finding gone, repository tests pass, regression test fails before and passes after |
 | Second sample (`code/samples/flask-ledger`, Flask, conventions in none of the built-in lists) | Before `learn`: 1 of 3 seeded weaknesses found and a repeated mistake passes the gate. After `learn` with one imported finding and one approval: 3 of 3 found and the repeated mistake is blocked. Steps and output: [`docs/LEARN.md`](docs/LEARN.md) |
-
 | Public repositories Ripple had never seen (4 repositories; every finding in Python code read and labelled, method in the linked document) | First run: 20 of 84 findings true (24%). After general fixes, none of which names a repository: 26 of 30 (87%). Atlas results unchanged |
 | Holdout repository, scanned once with the code frozen | 0 findings and 0 of 14 routes read; 3 weaknesses that Ripple has rules for were missed. After fixing the causes: 7 findings, 4 true and 3 false |
 | Full-scan time on larger Python code (four open-source packages from our own environment, Bandit off, one run each) | 7,100 lines in 0.4 s; 24,900 in 0.7 s; 47,000 in 2.4 s; 255,400 in 10.4 s. This is timing only: we did not read the findings those scans produced |
+| Held-out labelled corpus (8 small apps: Flask, FastAPI, Django, aiohttp, Tornado, Express), written for this test | First run: 27 of 30 and 11 of 12 weaknesses found, 0 of 14 safe twins flagged. The second set was written after the general fixes and never tuned: 12 of 12 |
 
 We wrote the rules while studying Atlas, so the Atlas scores show fit to that repository, not accuracy on unseen
-code. The last two rows are the test on unseen code, with the first run and the misses reported as they were:
+code. The last four rows are the test on unseen code, with the first run and the misses reported as they were:
 [`docs/EXTERNAL_EVAL.md`](docs/EXTERNAL_EVAL.md). `code/test/test_unseen_code.py` holds a regression test for
 every error that run showed.
 
@@ -258,5 +258,5 @@ Team T49. Members are in [`submission.yaml`](submission.yaml).
 - [saksham-seth](https://github.com/saksham-seth): integrator; engine, decision memory, fix verifier, evaluation
 - [SM-247](https://github.com/SM-247): pipeline; pull-request workflow and the red-to-green demo
 - [divyanshkhurana06](https://github.com/divyanshkhurana06): reviewer summary, CVSS 3.1 breakdown, staged pre-commit check, repository profile (`learn`), Flask and Django reading, optional model review, documentation
-- [Tummala-Dinesh](https://github.com/Tummala-Dinesh): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)
-- [Jagan-Lenka-70](https://github.com/Jagan-Lenka-70): see [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md)
+- [Tummala-Dinesh](https://github.com/Tummala-Dinesh): real-world evaluation, demo and presentation materials
+- [Jagan-Lenka-70](https://github.com/Jagan-Lenka-70): real-world evaluation, demo and presentation materials
