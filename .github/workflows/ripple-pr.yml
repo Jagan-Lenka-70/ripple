@@ -23,7 +23,6 @@ jobs:
     env:
       TARGET: code/samples/atlas-demo
       PYTHONPATH: code/src
-      RIPPLE_HOME: ${{ runner.temp }}/ripple
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +37,7 @@ jobs:
       - name: Diff scan (base revision plus the change)
         id: scan
         run: |
+          export RIPPLE_HOME="$RUNNER_TEMP/ripple"   # the runner context is not available in job-level env
           base="origin/${{ github.base_ref }}"
           mkdir -p "$RUNNER_TEMP/base" out
           git archive "$base" "$TARGET" | tar -x -C "$RUNNER_TEMP/base"
